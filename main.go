@@ -3,18 +3,13 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 	"time"
+	"strings"
+	"path/filepath"
 )
 
-func extractExtension(file string) string {
-	if idx := strings.IndexByte(file, '.'); idx != -1 {
-		return file[idx:]
-	}
+import "github.com/julian428/templ/template"
 
-	return ""
-}
 
 func buildVars(targetPath string, now time.Time) map[string]string {
   fullname := filepath.Base(targetPath)
@@ -37,86 +32,6 @@ func buildVars(targetPath string, now time.Time) map[string]string {
   return vars
 }
 
-func resolveTemplatesDir() (string, error) {
-	templatesDir := os.Getenv("TEMPL_DIR")
-
-	if templatesDir == "" {
-		userDir, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		templatesDir = filepath.Join(userDir, "Templates")
-	}
-
-	return templatesDir, nil
-}
-
-func findTemplate(templatesDir string, filename string) ([]byte, error) {
-	dirContents, err := os.ReadDir(templatesDir)
-	if err != nil {
-		return nil, err
-	}
-
-	template := ""
-	templateFallback := ""
-	fileBase := filepath.Base(filename)
-	filenameExtensions := extractExtension(fileBase)
-
-	for _, dirEntry := range dirContents {
-		if dirEntry.IsDir() {
-			continue
-		}
-		
-		entry := dirEntry.Name()
-		entryExtensions := extractExtension(entry)
-
-		if fileBase == entry {
-			template = entry
-			break
-		} else if filenameExtensions != "" && templateFallback == "" && filenameExtensions == entryExtensions {
-			templateFallback = entry
-		}
-	}
-
-	if template == "" {
-	  template = templateFallback
-	}
-
-	var templateContents []byte
-	if template != "" {
-		templateContents, err = os.ReadFile(filepath.Join(templatesDir, template))
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return templateContents, nil
-}
-
-func renderTemplate(template []byte, vars map[string]string) []byte {
-  pairs := make([]string, 0, len(vars) * 2)
-  for key, value := range vars {
-    pairs = append(pairs, "{{" + key + "}}", value)
-  }
-
-  replacer := strings.NewReplacer(pairs...)
-  return []byte(replacer.Replace(string(template)))
-}
-
-func createFile(targetPath string, content []byte) error {
-	file, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-	if err != nil {
-		return err
-	}
-
-	if _, err := file.Write(content); err != nil {
-		_ = file.Close()
-		return err
-	}
-
-	return file.Close()
-}
-
 func run(args []string) error {
   if args == nil || len(args) == 0 {
     return fmt.Errorf("Arguments don't exist or are empty")
@@ -124,25 +39,25 @@ func run(args []string) error {
 
   now := time.Now()
 
-	templatesDir, err := resolveTemplatesDir()
+	templatesDir, err := template.ResolveDir("TEMPL_DIR")
 	if err != nil {
 		return err
 	}
   
 	filename := args[0]
-	template, err := findTemplate(templatesDir, filename)
+	templateContent, err := template.Find(templatesDir, filename)
 	if err != nil {
 		return err
 	}
 
   var vars map[string]string
   var parsedTemplate []byte
-  if len(template) > 0 {
+  if len(templateContent) > 0 {
     vars = buildVars(filename, now)
-	  parsedTemplate = renderTemplate(template, vars)
+	  parsedTemplate = template.Render(templateContent, vars)
 	}
 
-	return createFile(filename, parsedTemplate)
+	return template.Create(filename, parsedTemplate)
 }
 
 func main() {
