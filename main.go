@@ -4,10 +4,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"strings"
 	"time"
-	"maps"
 
 	"github.com/julian428/templ/template"
 )
@@ -27,7 +28,11 @@ func (vars variables) Set(value string) error {
 	return nil
 }
 
-func listDirectory(path string) error {
+func listDirectory(path string, stdout io.Writer) error {
+	if path == "" {
+		return nil
+	}
+
 	dirContents, err := os.ReadDir(path)
 	if err != nil {
 		return err
@@ -35,9 +40,9 @@ func listDirectory(path string) error {
 
 	for _, entry := range dirContents {
 		if entry.IsDir() {
-			fmt.Fprintln(os.Stdout, "\033[34m"+entry.Name()+"\033[0m")
+			fmt.Fprintln(stdout, "\033[34m"+entry.Name()+"\033[0m")
 		} else {
-			fmt.Fprintln(os.Stdout, entry.Name())
+			fmt.Fprintln(stdout, entry.Name())
 		}
 	}
 
@@ -63,7 +68,7 @@ func buildVars(targetPath string, now time.Time) variables {
 	return vars
 }
 
-func run(args []string) error {
+func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		return fmt.Errorf("arguments don't exist or are empty")
 	}
@@ -78,15 +83,16 @@ func run(args []string) error {
 	flags.Var(userVars, "D", "Defines custom variable: -D var=value")
 
 	flags.Usage = func() {
-		w := flags.Output()
-		fmt.Fprintf(w, "Usage: %s [options] <files>\n\n", flags.Name())
-		fmt.Fprintln(w, "Options: ")
+		flags.SetOutput(stdout)
+		fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
+		fmt.Fprintln(stdout, "Options: ")
 		flags.PrintDefaults()
+		flags.SetOutput(stderr)
 	}
 
+	flags.SetOutput(stderr)
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			flags.SetOutput(os.Stdout)
 			return nil
 		}
 		return err
@@ -102,7 +108,7 @@ func run(args []string) error {
 	}
 
 	if *list {
-		if err := listDirectory(templatesDir); err != nil {
+		if err := listDirectory(templatesDir, stdout); err != nil {
 			return err
 		}
 		return nil
@@ -117,8 +123,7 @@ func run(args []string) error {
 		return err
 	}
 
-	errs := make([]error, len(flags.Args()))
-
+	var errs []error
 	for _, filename := range flags.Args() {
 		templateContent, err := template.Find(templates, filename)
 		if err != nil {
@@ -129,9 +134,9 @@ func run(args []string) error {
 		var parsedTemplate []byte
 
 		if len(templateContent) > 0 {
-			buildVars := buildVars(filename, now)
-			maps.Copy(buildVars, userVars)
-			parsedTemplate = template.Render(templateContent, buildVars)
+			fileVars := buildVars(filename, now)
+			maps.Copy(fileVars, userVars)
+			parsedTemplate = template.Render(templateContent, fileVars)
 		}
 
 		if err := template.Create(filename, parsedTemplate, *force); err != nil {
@@ -150,7 +155,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	err := run(args[1:])
+	err := run(args[1:], os.Stdout, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)

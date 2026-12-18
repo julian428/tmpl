@@ -53,14 +53,14 @@ func Map(dir string) (map[string]string, error) {
 
 func Find(templates map[string]string, filename string) ([]byte, error) {
 	if templates == nil || filename == "" {
-		return nil, fmt.Errorf("templates.Find: Invalid arguments")
+		return nil, fmt.Errorf("template.Find: Invalid arguments")
 	}
 
 	fileBase, _, fileExtensions := FileInfo(filename)
 	var templatePath string
-	if val, ok := templates[fileBase]; ok {
+	if val, ok := templates[fileBase]; ok && fileBase != ""{
 		templatePath = val
-	} else if val, ok := templates[fileExtensions]; ok {
+	} else if val, ok := templates[fileExtensions]; ok && fileExtensions != "" {
 		templatePath = val
 	} else {
 		return nil, nil
