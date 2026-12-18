@@ -2,8 +2,13 @@ package template
 
 import "os"
 
-func Create(targetPath string, content []byte) error {
-	file, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+func Create(targetPath string, content []byte, force bool) error {
+	O_PROTECT := os.O_EXCL
+	if force {
+		O_PROTECT = os.O_TRUNC
+	}
+
+	file, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|O_PROTECT, 0644)
 	if err != nil {
 		return err
 	}
@@ -15,4 +20,3 @@ func Create(targetPath string, content []byte) error {
 
 	return file.Close()
 }
-
