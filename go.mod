@@ -1,3 +1,3 @@
-module github.com/julian428/templ
+module github.com/julian428/tmpl
 
 go 1.27.4

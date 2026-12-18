@@ -1,19 +1,66 @@
 {
-  description = "Environment for `templ` a Go CLI tool";
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  description = "Lightweight CLI for creating files from templates with compound-extension matching";
 
-  outputs = {self, nixpkgs}:
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  };
+
+  outputs =
+    { self, nixpkgs }:
     let
-      system = "x86_64-linux";
-      pkgs = import nixpkgs { inherit system; };
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "x86_64-darwin"
+        "aarch64-darwin"
+      ];
+      forAllSystems = nixpkgs.lib.genAttrs systems;
     in
     {
-      devShells.${system}.default = pkgs.mkShell {
-        packages = with pkgs; [
-          go
-          delve
-          gdlv
-        ];
-      };
+      packages = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          tmpl = pkgs.buildGoModule (finalAttrs: {
+            pname = "tmpl";
+            version = "0.1.0";
+            src = ./.;
+            vendorHash = null;
+
+            ldflags = [
+              "-s"
+              "-w"
+            ];
+
+            meta = {
+              description = "Lightweight CLI for creating files from templates with compound-extension matching";
+              homepage = "https://github.com/julian428/tmpl";
+              changelog = "https://github.com/julian428/tmpl/releases/tag/v${finalAttrs.version}";
+              license = pkgs.lib.licenses.mit;
+              mainProgram = "tmpl";
+            };
+          });
+
+          default = self.packages.${system}.tmpl;
+        }
+      );
+
+      devShells = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          default = pkgs.mkShell {
+            packages = with pkgs; [
+              go
+              delve
+              gdlv
+            ];
+          };
+        }
+      );
     };
 }

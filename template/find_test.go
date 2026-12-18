@@ -19,9 +19,9 @@ func writeTestFile(t *testing.T, path, content string) {
 func TestResolveDir(t *testing.T) {
 	t.Run("uses env variable when set", func(t *testing.T) {
 		customDir := "/custom/templates"
-		t.Setenv("TEMPL_DIR_TEST", customDir)
+		t.Setenv("TMPL_DIR_TEST", customDir)
 
-		got, err := ResolveDir("TEMPL_DIR_TEST")
+		got, err := ResolveDir("TMPL_DIR_TEST")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -32,10 +32,10 @@ func TestResolveDir(t *testing.T) {
 
 	t.Run("falls back to HOME/Templates when empty", func(t *testing.T) {
 		fakeHome := t.TempDir()
-		t.Setenv("TEMPL_DIR_TEST", "")
+		t.Setenv("TMPL_DIR_TEST", "")
 		t.Setenv("HOME", fakeHome)
 
-		got, err := ResolveDir("TEMPL_DIR_TEST")
+		got, err := ResolveDir("TMPL_DIR_TEST")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}

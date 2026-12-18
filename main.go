@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/julian428/templ/template"
+	"github.com/julian428/tmpl/template"
 )
 
 type variables map[string]string
@@ -75,7 +75,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 	now := time.Now()
 
-	flags := flag.NewFlagSet("templ", flag.ContinueOnError)
+	flags := flag.NewFlagSet("tmpl", flag.ContinueOnError)
 	dir := flags.String("d", "", "Templates directory")
 	force := flags.Bool("f", false, "Replace file if it exists")
 	list := flags.Bool("l", false, "List available templates")
@@ -100,7 +100,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 	templatesDir := *dir
 	if templatesDir == "" {
-		dir, err := template.ResolveDir("TEMPL_DIR")
+		dir, err := template.ResolveDir("TMPL_DIR")
 		if err != nil {
 			return err
 		}
@@ -151,7 +151,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 func main() {
 	args := os.Args
 	if len(args) < 2 {
-		fmt.Fprintf(os.Stderr, "No arguments were given. Usage: templ [options] <files>\n")
+		fmt.Fprintf(os.Stderr, "No arguments were given. Usage: tmpl [options] <files>\n")
 		os.Exit(1)
 	}
 
