@@ -5,38 +5,67 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
+	"maps"
+
+	"github.com/julian428/templ/template"
 )
 
-import "github.com/julian428/templ/template"
-import "github.com/julian428/templ/utils"
+type variables map[string]string
 
-func buildVars(targetPath string, now time.Time) map[string]string {
-	fullname := filepath.Base(targetPath)
-	filename, _, _ := strings.Cut(fullname, ".")
+func (vars variables) String() string {
+	return fmt.Sprintf("%v", map[string]string(vars))
+}
+
+func (vars variables) Set(value string) error {
+	key, val, ok := strings.Cut(value, "=")
+	if !ok || key == "" {
+		return fmt.Errorf("expected format: key=value, got: %q", value)
+	}
+	vars[key] = val
+	return nil
+}
+
+func listDirectory(path string) error {
+	dirContents, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+
+	for _, entry := range dirContents {
+		if entry.IsDir() {
+			fmt.Fprintln(os.Stdout, "\033[34m"+entry.Name()+"\033[0m")
+		} else {
+			fmt.Fprintln(os.Stdout, entry.Name())
+		}
+	}
+
+	return nil
+}
+
+func buildVars(targetPath string, now time.Time) variables {
+	fullname, filename, _ := template.FileInfo(targetPath)
 
 	t := now.Format(time.TimeOnly)
 	date := now.Format(time.DateOnly)
 	dateTime := now.Format(time.DateTime)
 
-	vars := map[string]string{
-		"fullname": fullname,
-		"FULLNAME": strings.ToUpper(fullname),
-		"filename": filename,
-		"FILENAME": strings.ToUpper(filename),
-		"time":     t,
-		"date":     date,
-		"datetime": dateTime,
-	}
+	vars := make(variables)
+	vars["fullname"] = fullname
+	vars["FULLNAME"] = strings.ToUpper(fullname)
+	vars["filename"] = filename
+	vars["FILENAME"] = strings.ToUpper(filename)
+	vars["time"] = t
+	vars["date"] = date
+	vars["datetime"] = dateTime
 
 	return vars
 }
 
 func run(args []string) error {
-	if args == nil || len(args) == 0 {
-		return fmt.Errorf("Arguments don't exist or are empty")
+	if len(args) == 0 {
+		return fmt.Errorf("arguments don't exist or are empty")
 	}
 
 	now := time.Now()
@@ -45,6 +74,8 @@ func run(args []string) error {
 	dir := flags.String("d", "", "Templates directory")
 	force := flags.Bool("f", false, "Replace file if it exists")
 	list := flags.Bool("l", false, "List available templates")
+	userVars := make(variables)
+	flags.Var(userVars, "D", "Defines custom variable: -D var=value")
 
 	flags.Usage = func() {
 		w := flags.Output()
@@ -58,7 +89,7 @@ func run(args []string) error {
 			flags.SetOutput(os.Stdout)
 			return nil
 		}
-		return fmt.Errorf("Unknown flag")
+		return err
 	}
 
 	templatesDir := *dir
@@ -71,13 +102,14 @@ func run(args []string) error {
 	}
 
 	if *list {
-		if err := utils.ListDirectory(templatesDir); err != nil {
+		if err := listDirectory(templatesDir); err != nil {
 			return err
 		}
+		return nil
 	}
 
 	if len(flags.Args()) == 0 {
-		return nil
+		return fmt.Errorf("no files were given")
 	}
 
 	templates, err := template.Map(templatesDir)
@@ -85,26 +117,30 @@ func run(args []string) error {
 		return err
 	}
 
+	errs := make([]error, len(flags.Args()))
+
 	for _, filename := range flags.Args() {
 		templateContent, err := template.Find(templates, filename)
 		if err != nil {
-			return err
+			errs = append(errs, err)
+			continue
 		}
 
-		var vars map[string]string
 		var parsedTemplate []byte
 
 		if len(templateContent) > 0 {
-			vars = buildVars(filename, now)
-			parsedTemplate = template.Render(templateContent, vars)
+			buildVars := buildVars(filename, now)
+			maps.Copy(buildVars, userVars)
+			parsedTemplate = template.Render(templateContent, buildVars)
 		}
 
 		if err := template.Create(filename, parsedTemplate, *force); err != nil {
-			return err
+			errs = append(errs, err)
+			continue
 		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 func main() {

@@ -3,12 +3,12 @@ package template
 import "os"
 
 func Create(targetPath string, content []byte, force bool) error {
-	O_PROTECT := os.O_EXCL
+	createFlag := os.O_EXCL
 	if force {
-		O_PROTECT = os.O_TRUNC
+		createFlag = os.O_TRUNC
 	}
 
-	file, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|O_PROTECT, 0644)
+	file, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|createFlag, 0644)
 	if err != nil {
 		return err
 	}

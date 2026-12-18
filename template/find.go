@@ -1,11 +1,10 @@
 package template
 
 import (
-	"github.com/julian428/templ/utils"
-	"os"
 	"fmt"
-	"path/filepath"
 	"io/fs"
+	"os"
+	"path/filepath"
 )
 
 func ResolveDir(envName string) (string, error) {
@@ -24,7 +23,7 @@ func ResolveDir(envName string) (string, error) {
 
 func Map(dir string) (map[string]string, error) {
 	templates := map[string]string{}
-	
+
 	saveTemplatePath := func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -34,23 +33,21 @@ func Map(dir string) (map[string]string, error) {
 			return nil
 		}
 
-		fileBase := filepath.Base(path)
-		fileExtensions := utils.ExtractExtension(fileBase)
-		
+		fileBase, _, fileExtensions := FileInfo(path)
 		templates[fileBase] = path
 
-		if templates[fileExtensions] == "" {
+		if fileExtensions != "" && templates[fileExtensions] == "" {
 			templates[fileExtensions] = path
 		}
 
 		return nil
 	}
-	
+
 	err := filepath.WalkDir(dir, saveTemplatePath)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	return templates, nil
 }
 
@@ -59,22 +56,20 @@ func Find(templates map[string]string, filename string) ([]byte, error) {
 		return nil, fmt.Errorf("templates.Find: Invalid arguments")
 	}
 
-	fileBase := filepath.Base(filename)
-	fileExtensions := utils.ExtractExtension(fileBase)
-var filepath string
+	fileBase, _, fileExtensions := FileInfo(filename)
+	var templatePath string
 	if val, ok := templates[fileBase]; ok {
-		filepath = val
+		templatePath = val
 	} else if val, ok := templates[fileExtensions]; ok {
-		filepath = val
+		templatePath = val
 	} else {
-		_ = filepath
 		return nil, nil
 	}
 
-	template, err := os.ReadFile(filepath)
+	template, err := os.ReadFile(templatePath)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	return template, nil
 }
