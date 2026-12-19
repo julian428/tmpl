@@ -1,5 +1,5 @@
 {
-  description = "Lightweight CLI for creating files from templates with compound-extension matching";
+  description = "Lightweight CLI for creating files from templates with pattern matching and expression evaluation";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -25,7 +25,7 @@
         {
           tmpl = pkgs.buildGoModule (finalAttrs: {
             pname = "tmpl";
-            version = "0.1.0";
+            version = "0.2.0";
             src = ./.;
             vendorHash = null;
 
@@ -35,7 +35,7 @@
             ];
 
             meta = {
-              description = "Lightweight CLI for creating files from templates with compound-extension matching";
+              description = "Lightweight CLI for creating files from templates with pattern matching and expression evaluation";
               homepage = "https://github.com/julian428/tmpl";
               changelog = "https://github.com/julian428/tmpl/releases/tag/v${finalAttrs.version}";
               license = pkgs.lib.licenses.mit;
@@ -58,6 +58,7 @@
               go
               delve
               gdlv
+              golangci-lint
             ];
           };
         }

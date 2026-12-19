@@ -1,29 +1,32 @@
 # tmpl
 
-A fast, lightweight, zero-dependency CLI for creating files from templates — like `touch`, with compound-extension matching and variable substitution.
+A fast, lightweight, zero-dependency CLI for creating files from templates — like `touch`, with tiered filename pattern matching and a built-in expression language.
 
 ## Why `tmpl`?
 
-When creating files with compound extensions such as SystemVerilog modules (`alu.sv`), testbenches (`alu.tb.sv`), and packages (`uart.pkg.sv`), simple last-dot extension matching isn't enough. `tmpl` matches templates by exact filename or full compound extension, renders placeholders, and falls back to creating an empty file when no template matches.
+When working with structured file naming conventions — such as SystemVerilog modules (`alu.sv`), prefixed testbenches (`tb_alu.sv`), suffixed blocks (`eth_mac_rx.sv`), compound extensions (`alu.tb.sv`), or exact filenames (`flake.nix`) — simple last-dot extension matching isn't enough.
+
+`tmpl` matches templates in four tiers (full filename, prefix/suffix strong match, compound extension weak match, or empty file), then evaluates `{{ ... }}` expressions with variables, environment lookups, automatic casing, string literals, and operators.
 
 ```bash
-# Given ~/Templates/{module.sv, module.tb.sv, flake.nix}:
-tmpl alu.sv alu.tb.sv flake.nix notes.txt
+# Given ~/Templates/{.sv, tb_.sv, _rx.sv, flake.nix}:
+tmpl alu.sv tb_alu.sv uart_rx.sv flake.nix notes.txt
 ```
 
-- `alu.sv` → rendered from `module.sv` with `{{filename}}` = `alu`
-- `alu.tb.sv` → rendered from `module.tb.sv` with `{{filename}}` = `alu`
+- `alu.sv` → matched by `.sv` with `{{filename}}` = `alu`, `{{Filename}}` = `Alu`, `{{FILENAME}}` = `ALU`
+- `tb_alu.sv` → matched by strong prefix template `tb_.sv`
+- `uart_rx.sv` → matched by strong suffix template `_rx.sv`
 - `flake.nix` → matched by exact filename `flake.nix`
 - `notes.txt` → no matching template, created as an empty file
 
 ## Features
 
-- **Compound-extension aware** — distinguishes `.tb.sv`, `.pkg.sv`, and `.sv` without unintended fallbacks.
-- **Exact filename priority** — files like `flake.nix` or `Makefile` take precedence over extension matches.
-- **Recursive template discovery** — organize templates into subdirectories under `~/Templates`.
+- **4-tier template matching** — exact filename (`flake.nix`), underscore prefix/suffix strong match (`tb_.sv`, `_rx.sv`), exact compound extension weak match (`.sv`, `.tb.sv`), and empty file fallback.
+- **Built-in expression language** — supports concatenation (`+`), fallback (`|`), conditional AND (`&`), environment variables (`$USER`), and quoted string literals (`"default"`).
+- **Automatic variable casing** — reference any variable in `lowercase`, `Capitalized`, or `UPPERCASE` form without defining duplicates.
+- **Recursive template discovery** — organize templates into subdirectories under `~/Templates` (and symlink named templates like `module.sv -> .sv` if you prefer).
+- **Inspection & evaluation modes** — list templates (`-l`), preview template matches (`-p`), evaluate a single expression (`-s`), or render a file to stdout (`-e`).
 - **Safe by default** — never overwrites existing files (`O_EXCL`) unless `-f` is explicitly passed.
-- **Built-in & custom variables** — substitute `{{filename}}`, `{{date}}`, and arbitrary `-D key=value` pairs in a single non-recursive pass.
-- **Code-safe rendering** — unknown placeholders and language syntax containing braces (e.g. SystemVerilog `{{4{a}}, b}`) are left untouched.
 - **Zero external dependencies** — built solely on the Go standard library (~1.7 MB stripped binary).
 - **Nix Flake ready** — reproducible multi-platform builds, sandboxed test checks, and dev shell out of the box.
 
@@ -92,21 +95,25 @@ Options:
         Defines custom variable: -D var=value
   -d string
         Templates directory
+  -e    Compile a file and output the result to stdout
   -f    Replace file if it exists
   -l    List available templates
+  -p    Match a template to a file
+  -s string
+        Compile a string and output the result to stdout
 ```
 
 ### Examples
 
 ```bash
 # Create multiple files at once
-tmpl rtl/alu.sv tb/alu.tb.sv
+tmpl rtl/alu.sv tb/tb_alu.sv
 
 # Pass custom variables (can be repeated)
 tmpl -D PARAM=16 -D author=Julian alu.sv
 
 # Override a built-in variable
-tmpl -D filename=custom_core alu.tb.sv
+tmpl -D filename=custom_core tb_alu.sv
 
 # Use a custom templates directory
 tmpl -d ./my-templates alu.sv
@@ -115,8 +122,17 @@ TMPL_DIR=./my-templates tmpl alu.sv
 # Overwrite an existing file
 tmpl -f alu.sv
 
-# List available templates
+# List all indexed templates
 tmpl -l
+
+# Check which template matches target paths without creating files
+tmpl -p rtl/alu.sv tb/tb_eth_mac_rx.sv
+
+# Evaluate a template expression directly
+tmpl -D name=world -s '"hello " + Name'
+
+# Render an existing file to stdout
+tmpl -e draft.sv
 ```
 
 ### Templates Directory Resolution
@@ -129,38 +145,64 @@ tmpl -l
 
 ## Template Matching Rules
 
-For each target path (e.g. `rtl/tb/alu.tb.sv`), `tmpl` extracts the basename (`alu.tb.sv`) and everything from the first `.` onward (`.tb.sv`), then checks the indexed templates directory:
+`tmpl` walks the templates directory recursively and indexes every file by its basename. For each target path (e.g. `rtl/tb/tb_eth_mac_rx.sv`), it extracts the basename (`tb_eth_mac_rx.sv`), stem (`tb_eth_mac_rx`), and full extension from the first dot (`.sv`), then checks in priority order:
 
-1. **Exact filename match** — e.g. `flake.nix` matches `flake.nix`, `Makefile` matches `Makefile`.
-2. **Exact extension match** — e.g. `alu.tb.sv` matches any template whose extension from the first dot is `.tb.sv` (such as `module.tb.sv`). Compound extensions do **not** fall back to shorter ones (`.tb.sv` will not fall back to `.sv`).
-3. **Empty file fallback** — if no template matches, an empty file is created.
+1. **Full match** — exact basename (e.g. `flake.nix`, `Makefile`).
+2. **Strong front match** — underscore-delimited prefixes from longest to shortest + extension (`tb_eth_mac_.sv` → `tb_eth_.sv` → `tb_.sv`).
+3. **Strong rear match** — underscore-delimited suffixes from longest to shortest + extension (`_eth_mac_rx.sv` → `_mac_rx.sv` → `_rx.sv`).
+4. **Weak match** — exact extension only (e.g. `.sv`, `.tb.sv`). Compound extensions do **not** fall back to shorter extensions (`.tb.sv` will not match `.sv`).
+5. **Empty file fallback** — if nothing matches, an empty file is created.
 
-When creating multiple files in one command, errors on one file (such as an already existing file) do not stop the remaining files from being created; `tmpl` reports all errors and exits with a non-zero status.
+> **Tip:** If you prefer human-readable template filenames (like `module.sv`), create a symlink in your templates directory (e.g. `ln -s module.sv .sv`) so `.sv` resolves to it.
 
-## Template Variables
+When creating multiple files in one command, errors on one file do not stop the remaining files from being created; `tmpl` reports all errors and exits with a non-zero status.
 
-Placeholders use `{{name}}` syntax. All substitutions are performed in a single pass, so substituted values are never recursively re-expanded, and unrecognized placeholders are preserved verbatim.
+## Template Expressions & Variables
 
-| Variable | Description | Example (`rtl/alu.tb.sv`) |
+Expressions are enclosed in `{{ ... }}`. If an expression cannot be resolved, the `{{` and `}}` delimiters are stripped and the raw inner expression is emitted.
+
+### Built-in Variables
+
+| Variable | Description | Example (`rtl/tb/alu.tb.sv`) |
 | :--- | :--- | :--- |
-| `{{filename}}` | Basename before the first dot (or full basename for dotfiles / files without dots) | `alu` |
-| `{{FILENAME}}` | Uppercase `{{filename}}` | `ALU` |
-| `{{fullname}}` | Basename including extensions | `alu.tb.sv` |
-| `{{FULLNAME}}` | Uppercase `{{fullname}}` | `ALU.TB.SV` |
-| `{{date}}` | Current date (`YYYY-MM-DD`) | `2026-12-18` |
-| `{{time}}` | Current time (`HH:MM:SS`) | `14:30:05` |
-| `{{datetime}}` | Current date and time (`YYYY-MM-DD HH:MM:SS`) | `2026-12-18 14:30:05` |
-| `{{<custom>}}` | Any variable supplied via `-D key=value` (takes precedence over built-ins) | `-D PARAM=16` → `16` |
+| `filename` | Basename before the first dot (or full basename for dotfiles / files without dots) | `alu` |
+| `fullname` | Basename including extensions | `alu.tb.sv` |
+| `parent` | Name of the parent directory | `tb` |
+| `<custom>` | Any variable passed via `-D key=value` (takes precedence over built-ins) | `-D PARAM=16` → `16` |
+
+### Automatic Case Variants
+
+Any lowercase variable can also be referenced in capitalized or uppercase form automatically:
+
+| Syntax | Transform | Example (`filename` = `alu`) |
+| :--- | :--- | :--- |
+| `{{filename}}` | Exact value | `alu` |
+| `{{Filename}}` | First letter capitalized | `Alu` |
+| `{{FILENAME}}` | All uppercase | `ALU` |
+
+### Expressions & Operators
+
+| Construct | Meaning | Example |
+| :--- | :--- | :--- |
+| `var` | Dynamic / `-D` variable | `{{filename}}` |
+| `$ENV` | Environment variable | `{{$USER}}` |
+| `"text"` | Quoted string literal (supports Go escapes like `\"`) | `{{"default"}}` |
+| `a + b` | String concatenation | `{{"tb_" + filename}}` |
+| `a \| b` | Fallback (first non-empty resolved operand) | `{{author \| $USER \| "bob"}}` |
+| `a & b` | Conditional AND (emits `b` only if `a` resolved) | `{{flag & "_debug"}}` |
 
 ### Example Template
 
-`~/Templates/module.sv`:
+`~/Templates/.sv`:
 
 ```systemverilog
 `timescale 1ns / 1ps
 
+// Author: {{author | $USER | "anonymous"}}
+// Block:  {{FILENAME}} (in {{parent}})
+
 module {{filename}} #(
-  parameter WIDTH = {{WIDTH}}
+  parameter WIDTH = {{WIDTH | "32"}}
 ) (
   input logic aclk,
   input logic areset_n
@@ -169,13 +211,16 @@ module {{filename}} #(
 endmodule
 ```
 
-Running `tmpl -D WIDTH=32 alu.sv` produces:
+Running `tmpl -D WIDTH=16 rtl/alu.sv` produces:
 
 ```systemverilog
 `timescale 1ns / 1ps
 
+// Author: julian
+// Block:  ALU (in rtl)
+
 module alu #(
-  parameter WIDTH = 32
+  parameter WIDTH = 16
 ) (
   input logic aclk,
   input logic areset_n
@@ -186,7 +231,7 @@ endmodule
 
 ## Development
 
-Enter the Nix development shell (includes `go`, `delve`, `gdlv`):
+Enter the Nix development shell (includes `go`, `delve`, `gdlv`, `golangci-lint`):
 
 ```bash
 nix develop
