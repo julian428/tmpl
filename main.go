@@ -136,7 +136,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		if len(templateContent) > 0 {
 			fileVars := buildVars(filename, now)
 			maps.Copy(fileVars, userVars)
-			parsedTemplate = template.Render(templateContent, fileVars)
+			parsedTemplate = template.Render(templateContent, fileVars, os.LookupEnv)
 		}
 
 		if err := template.Create(filename, parsedTemplate, *force); err != nil {

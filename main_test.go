@@ -153,6 +153,38 @@ func TestRun(t *testing.T) {
 		}
 	})
 
+	t.Run("renders env variables and fallbacks end-to-end", func(t *testing.T) {
+		templDir := t.TempDir()
+		tmpl := "// Author: {{author || $TMPL_TEST_USER || \"anonymous\"}}\n// Tag: {{\"literal\"}}\n"
+		if err := os.WriteFile(filepath.Join(templDir, "header.txt"), []byte(tmpl), 0644); err != nil {
+			t.Fatalf("setup template: %v", err)
+		}
+
+		t.Setenv("TMPL_TEST_USER", "julian")
+		outDir := t.TempDir()
+
+		envFile := filepath.Join(outDir, "from_env.txt")
+		var stdout, stderr bytes.Buffer
+		if err := run([]string{"-d", templDir, envFile}, &stdout, &stderr); err != nil {
+			t.Fatalf("run() unexpected error: %v", err)
+		}
+		gotEnv, _ := os.ReadFile(envFile)
+		wantEnv := "// Author: julian\n// Tag: literal\n"
+		if string(gotEnv) != wantEnv {
+			t.Errorf("from_env.txt = %q, want %q", string(gotEnv), wantEnv)
+		}
+
+		overrideFile := filepath.Join(outDir, "from_flag.txt")
+		if err := run([]string{"-d", templDir, "-D", "author=alice", overrideFile}, &stdout, &stderr); err != nil {
+			t.Fatalf("run() unexpected error: %v", err)
+		}
+		gotFlag, _ := os.ReadFile(overrideFile)
+		wantFlag := "// Author: alice\n// Tag: literal\n"
+		if string(gotFlag) != wantFlag {
+			t.Errorf("from_flag.txt = %q, want %q", string(gotFlag), wantFlag)
+		}
+	})
+
 	t.Run("partial failure still creates remaining files", func(t *testing.T) {
 		templDir := setupTemplatesDir(t)
 		outDir := t.TempDir()

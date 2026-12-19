@@ -58,6 +58,7 @@
               go
               delve
               gdlv
+              golangci-lint
             ];
           };
         }
