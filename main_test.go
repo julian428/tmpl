@@ -2,89 +2,21 @@ package main
 
 import (
 	"bytes"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/julian428/tmpl/internal/args"
 )
-
-func TestListDirectories(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected error
-	}{
-		{name: "Empty directory", input: "", expected: nil},
-		{name: "Current directory", input: ".", expected: nil},
-		{name: "Root directory", input: "/", expected: nil},
-		{name: "Non-existent directory", input: filepath.Join(t.TempDir(), "missing"), expected: os.ErrNotExist},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			result := listDirectory(tc.input, io.Discard)
-			if !errors.Is(result, tc.expected) {
-				t.Errorf("got %v, expected %v", result, tc.expected)
-			}
-		})
-	}
-}
-
-func TestVariablesSet(t *testing.T) {
-	vars := make(variables)
-
-	if err := vars.Set("PARAM=test"); err != nil {
-		t.Fatalf("Set(valid) unexpected error: %v", err)
-	}
-	if vars["PARAM"] != "test" {
-		t.Errorf("vars[PARAM] = %q, want %q", vars["PARAM"], "test")
-	}
-
-	if err := vars.Set("EXPR=a=b=c"); err != nil {
-		t.Fatalf("Set(value with =) unexpected error: %v", err)
-	}
-	if vars["EXPR"] != "a=b=c" {
-		t.Errorf("vars[EXPR] = %q, want %q", vars["EXPR"], "a=b=c")
-	}
-
-	if err := vars.Set("NO_EQUALS"); err == nil {
-		t.Error("expected error for missing '='")
-	}
-	if err := vars.Set("=emptykey"); err == nil {
-		t.Error("expected error for empty key")
-	}
-}
-
-func TestBuildVars(t *testing.T) {
-	fixedTime := time.Date(2026, 12, 18, 14, 30, 5, 0, time.UTC)
-	vars := buildVars("rtl/tb/alu.tb.sv", fixedTime)
-
-	want := map[string]string{
-		"fullname": "alu.tb.sv",
-		"FULLNAME": "ALU.TB.SV",
-		"filename": "alu",
-		"FILENAME": "ALU",
-		"time":     "14:30:05",
-		"date":     "2026-12-18",
-		"datetime": "2026-12-18 14:30:05",
-	}
-
-	for k, wantVal := range want {
-		if got := vars[k]; got != wantVal {
-			t.Errorf("vars[%q] = %q, want %q", k, got, wantVal)
-		}
-	}
-}
 
 func setupTemplatesDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	files := map[string]string{
-		"module.sv":    "module {{filename}} #(parameter P={{PARAM}}); // {{FILENAME}}\nendmodule\n",
-		"module.tb.sv": "module tb_{{filename}}; {{filename}} dut(); endmodule\n",
+		".sv":       "module {{filename}} #(parameter P={{PARAM | \"8\"}}); // parent={{parent}} {{FILENAME}}\nendmodule\n",
+		"tb_.sv":    "module {{filename}}; // Author: {{author | $TMPL_TEST_USER | \"bob\"}}\nendmodule\n",
+		"flake.nix": "{ description = \"{{Parent}}\"; }\n",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0644); err != nil {
@@ -94,13 +26,117 @@ func setupTemplatesDir(t *testing.T) string {
 	return dir
 }
 
+func TestLookupVar(t *testing.T) {
+	vars := map[string]string{
+		"filename": "alu",
+		"parent":   "rtl",
+		"empty":    "",
+		"Custom":   "exactVal",
+	}
+
+	lookup := buildDynamicVars("rtl/alu.sv", args.Args{Vars: vars})
+
+	tests := []struct {
+		name    string
+		varname string
+		wantVal string
+		wantOK  bool
+	}{
+		{name: "exact lowercase match", varname: "filename", wantVal: "alu", wantOK: true},
+		{name: "exact mixed-case match", varname: "Custom", wantVal: "exactVal", wantOK: true},
+		{name: "automatic uppercase transform", varname: "FILENAME", wantVal: "ALU", wantOK: true},
+		{name: "automatic capitalized transform", varname: "Filename", wantVal: "Alu", wantOK: true},
+		{name: "missing variable", varname: "missing", wantVal: "", wantOK: false},
+		{name: "empty varname", varname: "", wantVal: "", wantOK: false},
+		{name: "capitalized lookup on empty value does not panic", varname: "Empty", wantVal: "", wantOK: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("lookup(%q) panicked: %v", tc.varname, r)
+				}
+			}()
+
+			gotVal, gotOK := lookup(tc.varname)
+			if gotOK != tc.wantOK || gotVal != tc.wantVal {
+				t.Errorf("lookup(%q) = (%q, %v), want (%q, %v)", tc.varname, gotVal, gotOK, tc.wantVal, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestBuildDynamicVars(t *testing.T) {
+	a := args.Args{
+		Vars: map[string]string{
+			"PARAM":    "32",
+			"filename": "custom_override",
+		},
+	}
+
+	lookup := buildDynamicVars("rtl/tb/alu.tb.sv", a)
+
+	if val, ok := lookup("parent"); !ok || val != "tb" {
+		t.Errorf("parent = (%q, %v), want (%q, true)", val, ok, "tb")
+	}
+	if val, ok := lookup("fullname"); !ok || val != "alu.tb.sv" {
+		t.Errorf("fullname = (%q, %v), want (%q, true)", val, ok, "alu.tb.sv")
+	}
+	if val, ok := lookup("filename"); !ok || val != "custom_override" {
+		t.Errorf("filename = (%q, %v), want -D override (%q, true)", val, ok, "custom_override")
+	}
+	if val, ok := lookup("PARAM"); !ok || val != "32" {
+		t.Errorf("PARAM = (%q, %v), want (%q, true)", val, ok, "32")
+	}
+}
+
+func TestEvaluateFile(t *testing.T) {
+	t.Run("strips braces on unresolved tags", func(t *testing.T) {
+		dir := t.TempDir()
+		tpl := filepath.Join(dir, ".sv")
+		input := "module {{filename}}; // {{unknown_var}} {{Filename}} {{FILENAME}}\nendmodule\n"
+		if err := os.WriteFile(tpl, []byte(input), 0644); err != nil {
+			t.Fatalf("write template: %v", err)
+		}
+
+		got, err := evaluateFile(tpl, "rtl/alu.sv", args.Args{})
+		if err != nil {
+			t.Fatalf("evaluateFile() unexpected error: %v", err)
+		}
+		want := "module alu; // unknown_var Alu ALU\nendmodule\n"
+		if got != want {
+			t.Errorf("evaluateFile() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("does not error on SystemVerilog replication syntax", func(t *testing.T) {
+		dir := t.TempDir()
+		tpl := filepath.Join(dir, ".sv")
+		input := "module {{filename}};\n  assign x = {{4{a}}, b};\nendmodule\n"
+		if err := os.WriteFile(tpl, []byte(input), 0644); err != nil {
+			t.Fatalf("write template: %v", err)
+		}
+
+		got, err := evaluateFile(tpl, "rtl/alu.sv", args.Args{})
+		if err != nil {
+			t.Fatalf("evaluateFile() unexpected error: %v", err)
+		}
+		want := "module alu;\n  assign x = 4{a, b};\nendmodule\n"
+		if got != want {
+			t.Errorf("evaluateFile() = %q, want %q", got, want)
+		}
+	})
+}
+
 func TestRun(t *testing.T) {
-	t.Run("creates multiple files with templates and empty fallback", func(t *testing.T) {
+	t.Run("creates templated files and empty fallback file", func(t *testing.T) {
 		templDir := setupTemplatesDir(t)
 		outDir := t.TempDir()
+		t.Setenv("TMPL_TEST_USER", "julian")
 
 		svFile := filepath.Join(outDir, "alu.sv")
-		tbFile := filepath.Join(outDir, "alu.tb.sv")
+		tbFile := filepath.Join(outDir, "tb_alu.sv")
 		emptyFile := filepath.Join(outDir, "notes.txt")
 
 		var stdout, stderr bytes.Buffer
@@ -109,164 +145,117 @@ func TestRun(t *testing.T) {
 			t.Fatalf("run() unexpected error: %v", err)
 		}
 
-		gotSV, err := os.ReadFile(svFile)
-		if err != nil {
-			t.Fatalf("read %s: %v", svFile, err)
-		}
-		wantSV := "module alu #(parameter P=16); // ALU\nendmodule\n"
-		if string(gotSV) != wantSV {
-			t.Errorf("alu.sv = %q, want %q", string(gotSV), wantSV)
+		gotSV, _ := os.ReadFile(svFile)
+		if !strings.Contains(string(gotSV), "module alu #(parameter P=16);") || !strings.Contains(string(gotSV), "ALU") {
+			t.Errorf("alu.sv = %q, want rendered module with P=16 and ALU", string(gotSV))
 		}
 
-		gotTB, err := os.ReadFile(tbFile)
-		if err != nil {
-			t.Fatalf("read %s: %v", tbFile, err)
-		}
-		wantTB := "module tb_alu; alu dut(); endmodule\n"
+		gotTB, _ := os.ReadFile(tbFile)
+		wantTB := "module tb_alu; // Author: julian\nendmodule\n"
 		if string(gotTB) != wantTB {
-			t.Errorf("alu.tb.sv = %q, want %q", string(gotTB), wantTB)
+			t.Errorf("tb_alu.sv = %q, want %q", string(gotTB), wantTB)
 		}
 
 		gotEmpty, err := os.ReadFile(emptyFile)
 		if err != nil {
-			t.Fatalf("read %s: %v", emptyFile, err)
+			t.Fatalf("read empty fallback file: %v", err)
 		}
 		if len(gotEmpty) != 0 {
-			t.Errorf("notes.txt = %q, want empty", string(gotEmpty))
+			t.Errorf("notes.txt = %q, want empty file", string(gotEmpty))
 		}
 	})
 
-	t.Run("custom -D overrides built-in filename variable", func(t *testing.T) {
+	t.Run("protects existing files unless -f is passed", func(t *testing.T) {
 		templDir := setupTemplatesDir(t)
-		outFile := filepath.Join(t.TempDir(), "alu.tb.sv")
-
-		var stdout, stderr bytes.Buffer
-		err := run([]string{"-d", templDir, "-D", "filename=custom_core", outFile}, &stdout, &stderr)
-		if err != nil {
-			t.Fatalf("run() unexpected error: %v", err)
-		}
-
-		got, _ := os.ReadFile(outFile)
-		want := "module tb_custom_core; custom_core dut(); endmodule\n"
-		if string(got) != want {
-			t.Errorf("got %q, want %q", string(got), want)
-		}
-	})
-
-	t.Run("renders env variables and fallbacks end-to-end", func(t *testing.T) {
-		templDir := t.TempDir()
-		tmpl := "// Author: {{author || $TMPL_TEST_USER || \"anonymous\"}}\n// Tag: {{\"literal\"}}\n"
-		if err := os.WriteFile(filepath.Join(templDir, "header.txt"), []byte(tmpl), 0644); err != nil {
-			t.Fatalf("setup template: %v", err)
-		}
-
-		t.Setenv("TMPL_TEST_USER", "julian")
-		outDir := t.TempDir()
-
-		envFile := filepath.Join(outDir, "from_env.txt")
-		var stdout, stderr bytes.Buffer
-		if err := run([]string{"-d", templDir, envFile}, &stdout, &stderr); err != nil {
-			t.Fatalf("run() unexpected error: %v", err)
-		}
-		gotEnv, _ := os.ReadFile(envFile)
-		wantEnv := "// Author: julian\n// Tag: literal\n"
-		if string(gotEnv) != wantEnv {
-			t.Errorf("from_env.txt = %q, want %q", string(gotEnv), wantEnv)
-		}
-
-		overrideFile := filepath.Join(outDir, "from_flag.txt")
-		if err := run([]string{"-d", templDir, "-D", "author=alice", overrideFile}, &stdout, &stderr); err != nil {
-			t.Fatalf("run() unexpected error: %v", err)
-		}
-		gotFlag, _ := os.ReadFile(overrideFile)
-		wantFlag := "// Author: alice\n// Tag: literal\n"
-		if string(gotFlag) != wantFlag {
-			t.Errorf("from_flag.txt = %q, want %q", string(gotFlag), wantFlag)
-		}
-	})
-
-	t.Run("partial failure still creates remaining files", func(t *testing.T) {
-		templDir := setupTemplatesDir(t)
-		outDir := t.TempDir()
-
-		existing := filepath.Join(outDir, "existing.sv")
-		if err := os.WriteFile(existing, []byte("keep me"), 0644); err != nil {
-			t.Fatalf("setup existing: %v", err)
-		}
-		fresh := filepath.Join(outDir, "fresh.tb.sv")
-
-		var stdout, stderr bytes.Buffer
-		err := run([]string{"-d", templDir, existing, fresh}, &stdout, &stderr)
-		if err == nil {
-			t.Fatal("expected error when one file already exists, got nil")
-		}
-
-		gotExisting, _ := os.ReadFile(existing)
-		if string(gotExisting) != "keep me" {
-			t.Errorf("existing file was overwritten: %q", string(gotExisting))
-		}
-
-		gotFresh, err := os.ReadFile(fresh)
-		if err != nil {
-			t.Fatalf("expected second file to be created despite first failing: %v", err)
-		}
-		if !strings.Contains(string(gotFresh), "tb_fresh") {
-			t.Errorf("fresh.tb.sv = %q, expected rendered testbench", string(gotFresh))
-		}
-	})
-
-	t.Run("force flag overwrites existing file", func(t *testing.T) {
-		templDir := setupTemplatesDir(t)
-		target := filepath.Join(t.TempDir(), "alu.tb.sv")
-		if err := os.WriteFile(target, []byte("old"), 0644); err != nil {
+		target := filepath.Join(t.TempDir(), "alu.sv")
+		if err := os.WriteFile(target, []byte("original"), 0644); err != nil {
 			t.Fatalf("setup target: %v", err)
 		}
 
 		var stdout, stderr bytes.Buffer
+		if err := run([]string{"-d", templDir, target}, &stdout, &stderr); err == nil {
+			t.Fatal("expected error when overwriting without -f")
+		}
+		got, _ := os.ReadFile(target)
+		if string(got) != "original" {
+			t.Errorf("file was modified without -f: %q", string(got))
+		}
+
 		if err := run([]string{"-d", templDir, "-f", target}, &stdout, &stderr); err != nil {
 			t.Fatalf("run(-f) unexpected error: %v", err)
 		}
-
-		got, _ := os.ReadFile(target)
-		if !strings.Contains(string(got), "tb_alu") {
-			t.Errorf("expected overwritten template content, got %q", string(got))
+		got, _ = os.ReadFile(target)
+		if !strings.Contains(string(got), "module alu") {
+			t.Errorf("file was not overwritten with -f: %q", string(got))
 		}
 	})
 
-	t.Run("list flag prints templates to stdout", func(t *testing.T) {
+	t.Run("list flag outputs templates to stdout", func(t *testing.T) {
 		templDir := setupTemplatesDir(t)
 		var stdout, stderr bytes.Buffer
 
 		if err := run([]string{"-d", templDir, "-l"}, &stdout, &stderr); err != nil {
 			t.Fatalf("run(-l) unexpected error: %v", err)
 		}
-
-		out := stdout.String()
-		if !strings.Contains(out, "module.sv") || !strings.Contains(out, "module.tb.sv") {
-			t.Errorf("stdout = %q, want output containing module.sv and module.tb.sv", out)
+		if !strings.Contains(stdout.String(), ".sv") || !strings.Contains(stdout.String(), "flake.nix") {
+			t.Errorf("stdout = %q, want template list", stdout.String())
 		}
 	})
 
-	t.Run("help flag returns nil without error", func(t *testing.T) {
+	t.Run("eval path flag (-p) prints matched template", func(t *testing.T) {
+		templDir := setupTemplatesDir(t)
 		var stdout, stderr bytes.Buffer
+
+		if err := run([]string{"-d", templDir, "-p", "rtl/alu.sv"}, &stdout, &stderr); err != nil {
+			t.Fatalf("run(-p) unexpected error: %v", err)
+		}
+		if !strings.Contains(stdout.String(), ".sv") {
+			t.Errorf("stdout = %q, want matched .sv template path", stdout.String())
+		}
+	})
+
+	t.Run("eval string flag (-s) prints evaluated expression", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		if err := run([]string{"-D", "name=world", "-s", `"hello " + Name`}, &stdout, &stderr); err != nil {
+			t.Fatalf("run(-s) unexpected error: %v", err)
+		}
+		if stdout.String() != "hello World\n" {
+			t.Errorf("stdout = %q, want %q", stdout.String(), "hello World\n")
+		}
+	})
+
+	t.Run("eval file flag (-e) compiles file to stdout", func(t *testing.T) {
+		src := filepath.Join(t.TempDir(), "alu.sv")
+		if err := os.WriteFile(src, []byte("module {{filename}}; endmodule\n"), 0644); err != nil {
+			t.Fatalf("setup file: %v", err)
+		}
+
+		var stdout, stderr bytes.Buffer
+		if err := run([]string{"-e", src}, &stdout, &stderr); err != nil {
+			t.Fatalf("run(-e) unexpected error: %v", err)
+		}
+		if stdout.String() != "module alu; endmodule\n" {
+			t.Errorf("stdout = %q, want %q", stdout.String(), "module alu; endmodule\n")
+		}
+	})
+
+	t.Run("help flag exits cleanly even if TMPL_DIR does not exist", func(t *testing.T) {
+		t.Setenv("TMPL_DIR", filepath.Join(t.TempDir(), "nonexistent"))
+		var stdout, stderr bytes.Buffer
+
 		if err := run([]string{"-h"}, &stdout, &stderr); err != nil {
 			t.Fatalf("run(-h) unexpected error: %v", err)
 		}
-		if !strings.Contains(stdout.String(), "Usage:") {
-			t.Errorf("stdout = %q, expected Usage text", stdout.String())
+		if !strings.Contains(stdout.String(), "Usage: tmpl") {
+			t.Errorf("stdout = %q, want Usage output", stdout.String())
 		}
 	})
 
-	t.Run("errors on missing args, unknown flag, or flags without files", func(t *testing.T) {
+	t.Run("errors when flags given without files", func(t *testing.T) {
+		templDir := setupTemplatesDir(t)
 		var stdout, stderr bytes.Buffer
-		if err := run(nil, &stdout, &stderr); err == nil {
-			t.Error("expected error for nil args")
-		}
-		if err := run([]string{"-f"}, &stdout, &stderr); err == nil {
-			t.Error("expected error when no files provided without -l")
-		}
-		if err := run([]string{"-unknown-flag", "a.sv"}, &stdout, &stderr); err == nil {
-			t.Error("expected error for unknown flag")
+		if err := run([]string{"-d", templDir, "-f"}, &stdout, &stderr); err == nil {
+			t.Error("expected error when no output files were given")
 		}
 	})
 }

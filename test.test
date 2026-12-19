@@ -1,6 +1,0 @@
-Default system variable $USER: {{$USER}}
-Custom system variable $SYSTEM: {{$SYSTEM}}
-
-Or expression: "test_var 2"}}
-Custom variable test_var: {{test_var}}
-Only string: "string test"}}
