@@ -114,13 +114,16 @@ func TestParse(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects invalid -D format and unknown flags", func(t *testing.T) {
+	t.Run("rejects invalid -D format, missing -c file, and unknown flags", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		if _, err := Parse([]string{"-D", "NO_EQUALS", "alu.sv"}, &stdout, &stderr); err == nil {
 			t.Error("expected error for -D without '='")
 		}
 		if _, err := Parse([]string{"-D", "=emptykey", "alu.sv"}, &stdout, &stderr); err == nil {
 			t.Error("expected error for -D with empty key")
+		}
+		if _, err := Parse([]string{"-c", filepath.Join(t.TempDir(), "missing.json"), "alu.sv"}, &stdout, &stderr); err == nil {
+			t.Error("expected error for non-existent explicit -c config file")
 		}
 		if _, err := Parse([]string{"-unknown", "alu.sv"}, &stdout, &stderr); err == nil {
 			t.Error("expected error for unknown flag")

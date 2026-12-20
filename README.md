@@ -27,8 +27,8 @@ tmpl alu.sv tb_alu.sv uart_rx.sv flake.nix notes.txt
 - **Recursive template discovery** — organize templates into subdirectories under `~/Templates` (and symlink named templates like `module.sv -> .sv` if you prefer).
 - **Inspection & evaluation modes** — list templates (`-l`), preview template matches (`-p`), evaluate a single expression (`-s`), or render a file to stdout (`-e`).
 - **Safe by default** — never overwrites existing files (`O_EXCL`) unless `-f` is explicitly passed.
-- **Zero external dependencies** — built solely on the Go standard library (~1.7 MB stripped binary).
-- **Nix Flake ready** — reproducible multi-platform builds, sandboxed test checks, and dev shell out of the box.
+- **Zero external dependencies** — built solely on the Go standard library (~2.6 MB stripped binary).
+- **Nix Flake & NixOS module** — reproducible multi-platform builds, sandboxed test checks, dev shell, and declarative `programs.tmpl` configuration out of the box.
 
 ## Installation
 
@@ -46,7 +46,7 @@ Install into your user profile:
 nix profile install github:julian428/tmpl
 ```
 
-Add to a NixOS Flake configuration:
+Add to a NixOS Flake configuration using the built-in **NixOS module** (installs `tmpl` and generates `/etc/tmpl/tmpl.json` declaratively):
 
 ```nix
 # flake.nix
@@ -60,15 +60,31 @@ Add to a NixOS Flake configuration:
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       modules = [
-        ({ pkgs, ... }: {
-          environment.systemPackages = [
-            tmpl.packages.${pkgs.system}.default
-          ];
-        })
+        tmpl.nixosModules.default
+        {
+          programs.tmpl = {
+            enable = true;
+            settings = {
+              templates_dir = "/home/you/Templates"; # or a flake input path
+              variables = {
+                author = "Your Name";
+                license = "MIT";
+              };
+            };
+          };
+        }
       ];
     };
   };
 }
+```
+
+Or install only the package without the NixOS module:
+
+```nix
+environment.systemPackages = [
+  tmpl.packages.${pkgs.stdenv.hostPlatform.system}.default
+];
 ```
 
 ### Go
