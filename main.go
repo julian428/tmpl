@@ -6,46 +6,32 @@ import (
 	"io"
 	"maps"
 	"os"
-	"strings"
+	"slices"
 
 	"github.com/julian428/tmpl/internal/args"
 	"github.com/julian428/tmpl/template"
 	"github.com/julian428/tmpl/temple"
 )
 
-func buildDynamicVars(filePath string, a args.Args) func(string) (string, bool) {
-	outputParent, outputFullName, outputName, _ := template.ParseFilePath(filePath)
-	dynamicVars := map[string]string{
-		"parent":   outputParent,
-		"fullname": outputFullName,
-		"filename": outputName,
+func writeFile(path string, content []byte, force bool) error {
+	fileForceFlag := os.O_EXCL
+	if force {
+		fileForceFlag = os.O_TRUNC
+	}
+	fileFlags := os.O_WRONLY | os.O_CREATE | fileForceFlag
+
+	outputFile, err := os.OpenFile(path, fileFlags, 0644)
+	if err != nil {
+		return err
 	}
 
-	maps.Copy(dynamicVars, a.Vars)
-	return func(varname string) (string, bool) {
-		if varname == "" || dynamicVars == nil {
-			return "", false
-		}
-
-		if val, ok := dynamicVars[varname]; ok {
-			return val, true
-		}
-
-		val, ok := dynamicVars[strings.ToLower(varname)]
-		if !ok || val == "" {
-			return "", ok
-		}
-
-		if varname == strings.ToUpper(varname) && varname != strings.ToLower(varname) {
-			return strings.ToUpper(val), true
-		}
-
-		if string(varname[0]) == strings.ToUpper(string(varname[0])) {
-			return strings.ToUpper(string(val[0])) + val[1:], true
-		}
-
-		return "", false
+	// save compiled template to output file
+	if _, err := outputFile.Write(content); err != nil {
+		_ = outputFile.Close()
+		return err
 	}
+
+	return outputFile.Close()
 }
 
 func evaluateFile(inputFilePath string, outputFilePath string, a args.Args) (string, error) {
@@ -60,32 +46,10 @@ func evaluateFile(inputFilePath string, outputFilePath string, a args.Args) (str
 	}
 	templateContentString := string(templateContent)
 
-	// compile template
-	tmpls, err := temple.Find(templateContentString)
-	if err != nil {
-		return "", err
-	}
-
 	// dynamic variables
-	lookupVar := buildDynamicVars(outputFilePath, a)
+	lookupVar := args.BuildDynamicVars(outputFilePath, a)
 
-	var compiledTemplateContent strings.Builder
-	compiledTemplateContent.Grow(len(templateContentString))
-	lastTempleIndex := 0
-
-	for _, tmpl := range tmpls {
-		result, err := temple.Compile(tmpl.Content, lookupVar, os.LookupEnv)
-		if err != nil {
-			return "", err
-		}
-
-		compiledTemplateContent.WriteString(templateContentString[lastTempleIndex:tmpl.Start])
-		compiledTemplateContent.WriteString(result)
-		lastTempleIndex = tmpl.End
-	}
-
-	compiledTemplateContent.WriteString(templateContentString[lastTempleIndex:])
-	return compiledTemplateContent.String(), nil
+	return temple.Render(templateContentString, lookupVar, os.LookupEnv)
 }
 
 func compile(a args.Args) error {
@@ -114,26 +78,7 @@ func compile(a args.Args) error {
 		}
 
 		// open output file
-		fileForceFlag := os.O_EXCL
-		if a.Force {
-			fileForceFlag = os.O_TRUNC
-		}
-		fileFlags := os.O_WRONLY | os.O_CREATE | fileForceFlag
-
-		outputFile, err := os.OpenFile(outputPath, fileFlags, 0644)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-
-		// save compiled template to output file
-		if _, err := outputFile.Write([]byte(compiledTemplateContent)); err != nil {
-			_ = outputFile.Close()
-			errs = append(errs, err)
-			continue
-		}
-
-		if err := outputFile.Close(); err != nil {
+		if err := writeFile(outputPath, []byte(compiledTemplateContent), a.Force); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -148,20 +93,25 @@ func run(runtimeArgs []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	if a.Help {
+	switch {
+	case a.Help:
 		return nil
-	} else if a.List {
+
+	case a.List:
 		templates, err := template.Parse(a.InputPath)
 		if err != nil {
 			return err
 		}
 
-		for key, value := range templates {
-			fmt.Fprintf(stdout, "- \033[33m%s\033[0m:\033[32m%s\033[0m\n", key, value)
+		var errs []error
+		for _, key := range slices.Sorted(maps.Keys(templates)) {
+			_, err := fmt.Fprintf(stdout, "- \033[33m%s\033[0m:\033[32m%s\033[0m\n", key, templates[key])
+			errs = append(errs, err)
 		}
 
-		return nil
-	} else if a.EvalPath {
+		return errors.Join(errs...)
+
+	case a.EvalPath:
 		if len(a.OutputPaths) == 0 {
 			return fmt.Errorf("no paths given for path evaluation")
 		}
@@ -171,26 +121,30 @@ func run(runtimeArgs []string, stdout, stderr io.Writer) error {
 			return err
 		}
 
+		var errs []error
 		for _, outputPath := range a.OutputPaths {
 			match, err := template.Emit(outputPath, templates)
 			if err != nil {
-				return err
+				errs = append(errs, err)
+			} else {
+				_, err = fmt.Fprintf(stdout, "- \033[33m%s\033[0m:\033[32m%s\033[0m\n", outputPath, match)
+				errs = append(errs, err)
 			}
-
-			fmt.Fprintf(stdout, "- \033[33m%s\033[0m:\033[32m%s\033[0m\n", outputPath, match)
 		}
 
-		return nil
-	} else if a.EvalString != "" {
-		lookupVar := buildDynamicVars("", a)
+		return errors.Join(errs...)
+
+	case a.EvalString != "":
+		lookupVar := args.BuildDynamicVars("", a)
 		result, err := temple.Compile(a.EvalString, lookupVar, os.LookupEnv)
 		if err != nil {
 			return err
 		}
 
-		fmt.Fprintf(stdout, "%s\n", result)
-		return nil
-	} else if a.EvalFile {
+		_, err = fmt.Fprintf(stdout, "%s\n", result)
+		return err
+
+	case a.EvalFile:
 		if len(a.OutputPaths) == 0 {
 			return fmt.Errorf("no paths given for file evaluation")
 		}
@@ -199,14 +153,15 @@ func run(runtimeArgs []string, stdout, stderr io.Writer) error {
 			content, err := evaluateFile(outputPath, outputPath, a)
 			if err != nil {
 				errs = append(errs, err)
-				continue
+			} else {
+				_, err = fmt.Fprintf(stdout, "%s", content)
+				errs = append(errs, err)
 			}
-
-			fmt.Fprintf(stdout, "%s", content)
 		}
 
 		return errors.Join(errs...)
-	} else {
+
+	default:
 		return compile(a)
 	}
 }
@@ -214,13 +169,13 @@ func run(runtimeArgs []string, stdout, stderr io.Writer) error {
 func main() {
 	runtimeArgs := os.Args
 	if len(runtimeArgs) < 2 {
-		fmt.Fprintf(os.Stderr, "No arguments were given. Usage: tmpl [options] <files>\n")
+		_, _ = fmt.Fprintf(os.Stderr, "No arguments were given. Usage: tmpl [options] <files>\n")
 		os.Exit(1)
 	}
 
 	err := run(runtimeArgs[1:], os.Stdout, os.Stderr)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%v\n", err)
+		_, _ = fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
 	}
 }
