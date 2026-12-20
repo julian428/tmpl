@@ -5,25 +5,6 @@ import (
 	"unicode"
 )
 
-type TokenType int
-
-const (
-	TokenUnknown TokenType = iota
-	TokenOperator
-	TokenNumber
-	TokenString
-	TokenVariable
-	TokenEnv
-
-	TokenEvaluated
-	TokenError
-)
-
-type Token struct {
-	Value string
-	T     TokenType
-}
-
 // split a string into parts that are in quotes and out of quotes
 func splitQuotes(s string) []string {
 	var result []string

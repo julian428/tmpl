@@ -4,12 +4,6 @@ import (
 	"strings"
 )
 
-type Temple struct {
-	Start   int
-	End     int
-	Content string
-}
-
 func createTemple(s string, start int, end int) (Temple, bool) {
 	if start < 0 || end <= start {
 		return Temple{}, false

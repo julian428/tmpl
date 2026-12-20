@@ -69,23 +69,7 @@ func evaluateFile(inputFilePath string, outputFilePath string, a args.Args) (str
 	// dynamic variables
 	lookupVar := buildDynamicVars(outputFilePath, a)
 
-	var compiledTemplateContent strings.Builder
-	compiledTemplateContent.Grow(len(templateContentString))
-	lastTempleIndex := 0
-
-	for _, tmpl := range tmpls {
-		result, err := temple.Compile(tmpl.Content, lookupVar, os.LookupEnv)
-		if err != nil {
-			return "", err
-		}
-
-		compiledTemplateContent.WriteString(templateContentString[lastTempleIndex:tmpl.Start])
-		compiledTemplateContent.WriteString(result)
-		lastTempleIndex = tmpl.End
-	}
-
-	compiledTemplateContent.WriteString(templateContentString[lastTempleIndex:])
-	return compiledTemplateContent.String(), nil
+	return temple.Render(tmpls, lookupVar, os.LookupEnv, templateContentString)
 }
 
 func compile(a args.Args) error {
