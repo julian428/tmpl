@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"errors"
 	"maps"
 	"io"
@@ -19,6 +20,22 @@ type Config struct {
 	TemplatesDir string            `json:"templates_dir,omitempty"`
 	//AlwaysForce  bool              `json:"always_force"`
 	Variables    map[string]string `json:"variables,omitempty"`
+}
+
+func expandHome(path string) (string, error) {
+	if path == "~" {
+		return os.UserHomeDir()
+	}
+
+	if strings.HasPrefix(path, "~/") || strings.HasPrefix(path, "~\\") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, path[2:]), nil
+	}
+
+	return path, nil
 }
 
 func resolvePaths() ([]string, error) {
@@ -46,6 +63,14 @@ func Read(file io.Reader) (Config, error) {
 		return Config{}, fmt.Errorf("config.Read decode error: %w", err)
 	}
 
+	if cfg.TemplatesDir != "" && strings.HasPrefix(cfg.TemplatesDir, "~") {
+		newDir, err := expandHome(cfg.TemplatesDir)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.TemplatesDir = newDir
+	}
+
 	return cfg, nil
 }
 
@@ -60,6 +85,7 @@ func LoadFromFile(path string) (Config, error) {
 	
 	cfg, err := Read(file)
 	if err != nil {
+		_ = file.Close()
 		return Config{}, fmt.Errorf("config.LoadFromFile error while reading %s: %w", path, err)
 	}
 
