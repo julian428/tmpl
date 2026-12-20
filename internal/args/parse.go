@@ -8,6 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/julian428/tmpl/template"
 )
 
 const (
@@ -59,6 +63,43 @@ func evaluateInputPath(runtimePath string) string {
 	}
 
 	return ""
+}
+
+func BuildDynamicVars(filePath string, a Args) func(string) (string, bool) {
+	outputParent, outputFullName, outputName, _ := template.ParseFilePath(filePath)
+	dynamicVars := map[string]string{
+		"parent":   outputParent,
+		"fullname": outputFullName,
+		"filename": outputName,
+	}
+
+	maps.Copy(dynamicVars, a.Vars)
+	return func(varname string) (string, bool) {
+		if varname == "" || dynamicVars == nil {
+			return "", false
+		}
+
+		if val, ok := dynamicVars[varname]; ok {
+			return val, true
+		}
+
+		val, ok := dynamicVars[strings.ToLower(varname)]
+		if !ok || val == "" {
+			return "", ok
+		}
+
+		if varname == strings.ToUpper(varname) && varname != strings.ToLower(varname) {
+			return strings.ToUpper(val), true
+		}
+
+		firstVarRune, _ := utf8.DecodeRuneInString(varname)
+		if unicode.IsUpper(firstVarRune) {
+			firstValRune, width := utf8.DecodeRuneInString(val)
+			return string(unicode.ToUpper(firstValRune)) + val[width:], true
+		}
+
+		return "", false
+	}
 }
 
 func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
