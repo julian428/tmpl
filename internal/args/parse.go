@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,8 +121,8 @@ func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 
 	flags.Usage = func() {
 		flags.SetOutput(stdout)
-		_, _ = fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
-		_, _ = fmt.Fprintln(stdout, "Options: ")
+		fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
+		fmt.Fprintln(stdout, "Options: ")
 		flags.PrintDefaults()
 		flags.SetOutput(stderr)
 	}

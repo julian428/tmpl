@@ -4,6 +4,12 @@ import (
 	"strings"
 )
 
+type Temple struct {
+	Start   int
+	End     int
+	Content string
+}
+
 func createTemple(s string, start int, end int) (Temple, bool) {
 	if start < 0 || end <= start {
 		return Temple{}, false
@@ -31,7 +37,7 @@ func nextIndex(s string, start int, sep string) int {
 	return start + idx
 }
 
-// Find finds {{...}} expressions in a string
+// find temples {{...}} in a string
 func Find(s string) ([]Temple, error) {
 	left := nextIndex(s, 0, "{{")
 	right := nextIndex(s, 0, "}}")
