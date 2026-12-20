@@ -4,48 +4,36 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
-	"strings"
 
 	"github.com/julian428/tmpl/internal/args"
 	"github.com/julian428/tmpl/template"
 	"github.com/julian428/tmpl/temple"
 )
 
-func buildDynamicVars(filePath string, a args.Args) func(string) (string, bool) {
-	outputParent, outputFullName, outputName, _ := template.ParseFilePath(filePath)
-	dynamicVars := map[string]string{
-		"parent":   outputParent,
-		"fullname": outputFullName,
-		"filename": outputName,
-	}
+func writeFile(path string, content []byte, force bool) error {
+		fileForceFlag := os.O_EXCL
+		if force {
+			fileForceFlag = os.O_TRUNC
+		}
+		fileFlags := os.O_WRONLY | os.O_CREATE | fileForceFlag
 
-	maps.Copy(dynamicVars, a.Vars)
-	return func(varname string) (string, bool) {
-		if varname == "" || dynamicVars == nil {
-			return "", false
+		outputFile, err := os.OpenFile(path, fileFlags, 0644)
+		if err != nil {
+			return err
 		}
 
-		if val, ok := dynamicVars[varname]; ok {
-			return val, true
+		// save compiled template to output file
+		if _, err := outputFile.Write(content); err != nil {
+			_ = outputFile.Close()
+			return err
 		}
 
-		val, ok := dynamicVars[strings.ToLower(varname)]
-		if !ok || val == "" {
-			return "", ok
+		if err := outputFile.Close(); err != nil {
+			return err
 		}
 
-		if varname == strings.ToUpper(varname) && varname != strings.ToLower(varname) {
-			return strings.ToUpper(val), true
-		}
-
-		if string(varname[0]) == strings.ToUpper(string(varname[0])) {
-			return strings.ToUpper(string(val[0])) + val[1:], true
-		}
-
-		return "", false
-	}
+		return nil
 }
 
 func evaluateFile(inputFilePath string, outputFilePath string, a args.Args) (string, error) {
@@ -67,7 +55,7 @@ func evaluateFile(inputFilePath string, outputFilePath string, a args.Args) (str
 	}
 
 	// dynamic variables
-	lookupVar := buildDynamicVars(outputFilePath, a)
+	lookupVar := args.BuildDynamicVars(outputFilePath, a)
 
 	return temple.Render(tmpls, lookupVar, os.LookupEnv, templateContentString)
 }
@@ -98,26 +86,7 @@ func compile(a args.Args) error {
 		}
 
 		// open output file
-		fileForceFlag := os.O_EXCL
-		if a.Force {
-			fileForceFlag = os.O_TRUNC
-		}
-		fileFlags := os.O_WRONLY | os.O_CREATE | fileForceFlag
-
-		outputFile, err := os.OpenFile(outputPath, fileFlags, 0644)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-
-		// save compiled template to output file
-		if _, err := outputFile.Write([]byte(compiledTemplateContent)); err != nil {
-			_ = outputFile.Close()
-			errs = append(errs, err)
-			continue
-		}
-
-		if err := outputFile.Close(); err != nil {
+		if err := writeFile(outputPath, []byte(compiledTemplateContent), a.Force); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -132,66 +101,70 @@ func run(runtimeArgs []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	if a.Help {
-		return nil
-	} else if a.List {
-		templates, err := template.Parse(a.InputPath)
-		if err != nil {
-			return err
-		}
+	switch {
+		case a.Help: return nil
 
-		for key, value := range templates {
-			fmt.Fprintf(stdout, "- \033[33m%s\033[0m:\033[32m%s\033[0m\n", key, value)
-		}
-
-		return nil
-	} else if a.EvalPath {
-		if len(a.OutputPaths) == 0 {
-			return fmt.Errorf("no paths given for path evaluation")
-		}
-
-		templates, err := template.Parse(a.InputPath)
-		if err != nil {
-			return err
-		}
-
-		for _, outputPath := range a.OutputPaths {
-			match, err := template.Emit(outputPath, templates)
+		case a.List:
+			templates, err := template.Parse(a.InputPath)
 			if err != nil {
 				return err
 			}
 
-			fmt.Fprintf(stdout, "- \033[33m%s\033[0m:\033[32m%s\033[0m\n", outputPath, match)
-		}
-
-		return nil
-	} else if a.EvalString != "" {
-		lookupVar := buildDynamicVars("", a)
-		result, err := temple.Compile(a.EvalString, lookupVar, os.LookupEnv)
-		if err != nil {
-			return err
-		}
-
-		fmt.Fprintf(stdout, "%s\n", result)
-		return nil
-	} else if a.EvalFile {
-		if len(a.OutputPaths) == 0 {
-			return fmt.Errorf("no paths given for file evaluation")
-		}
-		var errs []error
-		for _, outputPath := range a.OutputPaths {
-			content, err := evaluateFile(outputPath, outputPath, a)
-			if err != nil {
-				errs = append(errs, err)
-				continue
+			for key, value := range templates {
+				fmt.Fprintf(stdout, "- \033[33m%s\033[0m:\033[32m%s\033[0m\n", key, value)
 			}
 
-			fmt.Fprintf(stdout, "%s", content)
-		}
+			return nil
 
-		return errors.Join(errs...)
-	} else {
-		return compile(a)
+		case a.EvalPath:
+			if len(a.OutputPaths) == 0 {
+				return fmt.Errorf("no paths given for path evaluation")
+			}
+
+			templates, err := template.Parse(a.InputPath)
+			if err != nil {
+				return err
+			}
+
+			for _, outputPath := range a.OutputPaths {
+				match, err := template.Emit(outputPath, templates)
+				if err != nil {
+					return err
+				}
+
+				fmt.Fprintf(stdout, "- \033[33m%s\033[0m:\033[32m%s\033[0m\n", outputPath, match)
+			}
+
+			return nil
+
+		case a.EvalString != "":
+			lookupVar := args.BuildDynamicVars("", a)
+			result, err := temple.Compile(a.EvalString, lookupVar, os.LookupEnv)
+			if err != nil {
+				return err
+			}
+
+			fmt.Fprintf(stdout, "%s\n", result)
+			return nil
+
+		case a.EvalFile:
+			if len(a.OutputPaths) == 0 {
+				return fmt.Errorf("no paths given for file evaluation")
+			}
+			var errs []error
+			for _, outputPath := range a.OutputPaths {
+				content, err := evaluateFile(outputPath, outputPath, a)
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
+
+				fmt.Fprintf(stdout, "%s", content)
+			}
+
+			return errors.Join(errs...)
+
+		default: return compile(a)
 	}
 }
 

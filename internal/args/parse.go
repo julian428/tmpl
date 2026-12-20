@@ -8,6 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"maps"
+	
+	"github.com/julian428/tmpl/template"
 )
 
 const (
@@ -59,6 +62,41 @@ func evaluateInputPath(runtimePath string) string {
 	}
 
 	return ""
+}
+
+func BuildDynamicVars(filePath string, a Args) func(string) (string, bool) {
+	outputParent, outputFullName, outputName, _ := template.ParseFilePath(filePath)
+	dynamicVars := map[string]string{
+		"parent":   outputParent,
+		"fullname": outputFullName,
+		"filename": outputName,
+	}
+
+	maps.Copy(dynamicVars, a.Vars)
+	return func(varname string) (string, bool) {
+		if varname == "" || dynamicVars == nil {
+			return "", false
+		}
+
+		if val, ok := dynamicVars[varname]; ok {
+			return val, true
+		}
+
+		val, ok := dynamicVars[strings.ToLower(varname)]
+		if !ok || val == "" {
+			return "", ok
+		}
+
+		if varname == strings.ToUpper(varname) && varname != strings.ToLower(varname) {
+			return strings.ToUpper(val), true
+		}
+
+		if string(varname[0]) == strings.ToUpper(string(varname[0])) {
+			return strings.ToUpper(string(val[0])) + val[1:], true
+		}
+
+		return "", false
+	}
 }
 
 func Parse(args []string, stdout, stderr io.Writer) (Args, error) {

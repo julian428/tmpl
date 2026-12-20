@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+	"os"
 )
 
 func extractFileExtension(file string) string {
@@ -16,7 +17,8 @@ func extractFileExtension(file string) string {
 }
 
 func ParseFilePath(path string) (string, string, string, string) {
-	fileParent := filepath.Base(filepath.Dir(path))
+	currentDir, _ := os.Getwd()
+	fileParent := filepath.Base(currentDir)
 	fileBase := filepath.Base(path)
 	fileName, _, _ := strings.Cut(fileBase, ".")
 	fileExtensions := extractFileExtension(fileBase)
