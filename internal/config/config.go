@@ -3,12 +3,12 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
-	"fmt"
 )
 
 const (
@@ -16,8 +16,8 @@ const (
 )
 
 type Config struct {
-	TemplatesDir string `json:"templates_dir,omitempty"`
-	Variables map[string]string `json:"variables,omitempty"`
+	TemplatesDir string            `json:"templates_dir,omitempty"`
+	Variables    map[string]string `json:"variables,omitempty"`
 }
 
 func expandHome(path string) (string, error) {
@@ -38,7 +38,6 @@ func expandHome(path string) (string, error) {
 
 func resolvePaths() ([]string, error) {
 	paths := []string{"/etc/tmpl/tmpl.json"}
-
 
 	userConfigDir, err := os.UserConfigDir()
 	if err != nil {
