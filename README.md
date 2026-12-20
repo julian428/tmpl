@@ -93,6 +93,8 @@ Usage: tmpl [options] <files>
 Options:
   -D value
         Defines custom variable: -D var=value
+  -c string
+        Config file path
   -d string
         Templates directory
   -e    Compile a file and output the result to stdout
@@ -141,7 +143,35 @@ tmpl -e draft.sv
 
 1. `-d <path>` CLI flag
 2. `TMPL_DIR` environment variable
-3. `~/Templates` (default)
+3. `templates_dir` from configuration file
+4. `~/Templates` (default)
+
+## Configuration
+
+`tmpl` supports JSON configuration files (no external dependencies required). Configuration is loaded and merged in priority order (later sources override earlier ones):
+
+1. `/etc/tmpl/tmpl.json` — system-wide configuration (used by the NixOS module)
+2. `$XDG_CONFIG_HOME/tmpl/tmpl.json` (defaults to `~/.config/tmpl/tmpl.json`) — user configuration
+3. `TMPL_CONFIG` environment variable or `-c <path>` flag — explicit override (if set)
+
+### Example `tmpl.json`
+
+```json
+{
+  "templates_dir": "~/Templates",
+  "variables": {
+    "author": "Julian",
+    "license": "MIT"
+  }
+}
+```
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `templates_dir` | `string` | Default directory to search for templates (supports `~` expansion) |
+| `variables` | `map[string]string` | Default variables available in all templates (overridden by CLI `-D`) |
+
+Unknown fields in `tmpl.json` are rejected so typos fail fast.
 
 ## Template Matching Rules
 

@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/julian428/tmpl/internal/config"
 	"github.com/julian428/tmpl/template"
 )
 
@@ -48,15 +49,17 @@ type Args struct {
 	Vars        variables
 }
 
-func evaluateInputPath(runtimePath string) string {
+func evaluateInputPath(runtimePath string, configPath string) string {
 	if runtimePath != "" {
 		return runtimePath
 	}
 
-	// TODO: configPath if available
-
 	if environmentPath := os.Getenv(environmentPathVariable); environmentPath != "" {
 		return environmentPath
+	}
+
+	if configPath != "" {
+		return configPath
 	}
 
 	if defaultPath, err := os.UserHomeDir(); err == nil {
@@ -111,6 +114,7 @@ func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 	flags := flag.NewFlagSet("tmpl", flag.ContinueOnError)
 
 	runtimeInputPath := flags.String("d", "", "Templates directory")
+	runtimeConfigPath := flags.String("c", "", "Config file path")
 	runtimeForce := flags.Bool("f", false, "Replace file if it exists")
 	runtimeList := flags.Bool("l", false, "List available templates")
 	evaluateFile := flags.Bool("e", false, "Compile a file and output the result to stdout")
@@ -136,6 +140,27 @@ func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 		return Args{Help: true}, nil
 	}
 
+	var cfg config.Config
+	if *runtimeConfigPath == "" {
+		newCfg, err := config.Load()
+		if err != nil {
+			return Args{Help: false}, err
+		}
+		cfg = newCfg
+	} else {
+		newCfg, err := config.LoadFromFile(*runtimeConfigPath)
+		if err != nil {
+			return Args{Help: false}, err
+		}
+		cfg = newCfg
+	}
+
+	if cfg.Variables != nil {
+		maps.Copy(cfg.Variables, runtimeVars)
+	} else {
+		cfg.Variables = runtimeVars
+	}
+
 	a := Args{
 		Force: *runtimeForce,
 		List:  *runtimeList,
@@ -145,9 +170,9 @@ func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 		EvalPath:   *evaluatePath,
 		EvalString: *evaluateString,
 
-		InputPath:   evaluateInputPath(*runtimeInputPath),
+		InputPath:   evaluateInputPath(*runtimeInputPath, cfg.TemplatesDir),
 		OutputPaths: flags.Args(),
-		Vars:        runtimeVars,
+		Vars:        cfg.Variables,
 	}
 
 	return a, nil
