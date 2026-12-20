@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-func evaluateToken(token *Token, lookupVar func(string) (string, bool), lookupEnv func(string) (string, bool)) error {
+func evaluateToken(token *Token, lookupVar LookupFunc, lookupEnv LookupFunc) error {
 	if token == nil {
 		return fmt.Errorf("template.evaluateToken nil token pointer was given")
 	}
@@ -16,7 +16,7 @@ func evaluateToken(token *Token, lookupVar func(string) (string, bool), lookupEn
 
 	switch token.T {
 	case TokenUnknown:
-		return fmt.Errorf("template.evaluateToken unknown token: `%s`.", token.Value)
+		return fmt.Errorf("template.evaluateToken unknown token: `%s`", token.Value)
 	case TokenOperator:
 		return nil
 	case TokenNumber:
@@ -52,8 +52,8 @@ func evaluateToken(token *Token, lookupVar func(string) (string, bool), lookupEn
 	}
 }
 
-// evaluates all tokens
-func Emit(tokens []Token, lookupVar func(string) (string, bool), lookupEnv func(string) (string, bool)) ([]Token, error) {
+// Emit evaluates all tokens
+func Emit(tokens []Token, lookupVar LookupFunc, lookupEnv LookupFunc) ([]Token, error) {
 	if lookupEnv == nil {
 		return nil, fmt.Errorf("template.Emit nil lookupEnv pointer was given")
 	}

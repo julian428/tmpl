@@ -5,11 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/julian428/tmpl/template"
 )
@@ -92,10 +91,8 @@ func BuildDynamicVars(filePath string, a Args) func(string) (string, bool) {
 			return strings.ToUpper(val), true
 		}
 
-		firstVarRune, _ := utf8.DecodeRuneInString(varname)
-		if unicode.IsUpper(firstVarRune) {
-			firstValRune, width := utf8.DecodeRuneInString(val)
-			return string(unicode.ToUpper(firstValRune)) + val[width:], true
+		if string(varname[0]) == strings.ToUpper(string(varname[0])) {
+			return strings.ToUpper(string(val[0])) + val[1:], true
 		}
 
 		return "", false
@@ -121,8 +118,8 @@ func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 
 	flags.Usage = func() {
 		flags.SetOutput(stdout)
-		fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
-		fmt.Fprintln(stdout, "Options: ")
+		_, _ = fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
+		_, _ = fmt.Fprintln(stdout, "Options: ")
 		flags.PrintDefaults()
 		flags.SetOutput(stderr)
 	}

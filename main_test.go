@@ -34,7 +34,7 @@ func TestLookupVar(t *testing.T) {
 		"Custom":   "exactVal",
 	}
 
-	lookup := buildDynamicVars("rtl/alu.sv", args.Args{Vars: vars})
+	lookup := args.BuildDynamicVars("rtl/alu.sv", args.Args{Vars: vars})
 
 	tests := []struct {
 		name    string
@@ -75,7 +75,7 @@ func TestBuildDynamicVars(t *testing.T) {
 		},
 	}
 
-	lookup := buildDynamicVars("rtl/tb/alu.tb.sv", a)
+	lookup := args.BuildDynamicVars("rtl/tb/alu.tb.sv", a)
 
 	if val, ok := lookup("parent"); !ok || val != "tb" {
 		t.Errorf("parent = (%q, %v), want (%q, true)", val, ok, "tb")
