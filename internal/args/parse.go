@@ -5,12 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/julian428/tmpl/template"
 )
 
 const (
@@ -64,41 +61,6 @@ func evaluateInputPath(runtimePath string) string {
 	return ""
 }
 
-func BuildDynamicVars(filePath string, a Args) func(string) (string, bool) {
-	outputParent, outputFullName, outputName, _ := template.ParseFilePath(filePath)
-	dynamicVars := map[string]string{
-		"parent":   outputParent,
-		"fullname": outputFullName,
-		"filename": outputName,
-	}
-
-	maps.Copy(dynamicVars, a.Vars)
-	return func(varname string) (string, bool) {
-		if varname == "" || dynamicVars == nil {
-			return "", false
-		}
-
-		if val, ok := dynamicVars[varname]; ok {
-			return val, true
-		}
-
-		val, ok := dynamicVars[strings.ToLower(varname)]
-		if !ok || val == "" {
-			return "", ok
-		}
-
-		if varname == strings.ToUpper(varname) && varname != strings.ToLower(varname) {
-			return strings.ToUpper(val), true
-		}
-
-		if string(varname[0]) == strings.ToUpper(string(varname[0])) {
-			return strings.ToUpper(string(val[0])) + val[1:], true
-		}
-
-		return "", false
-	}
-}
-
 func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 	if len(args) == 0 {
 		return Args{}, fmt.Errorf("arguments don't exist or are empty")
@@ -118,8 +80,8 @@ func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 
 	flags.Usage = func() {
 		flags.SetOutput(stdout)
-		_, _ = fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
-		_, _ = fmt.Fprintln(stdout, "Options: ")
+		fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
+		fmt.Fprintln(stdout, "Options: ")
 		flags.PrintDefaults()
 		flags.SetOutput(stderr)
 	}

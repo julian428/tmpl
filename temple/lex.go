@@ -5,6 +5,25 @@ import (
 	"unicode"
 )
 
+type TokenType int
+
+const (
+	TokenUnknown TokenType = iota
+	TokenOperator
+	TokenNumber
+	TokenString
+	TokenVariable
+	TokenEnv
+
+	TokenEvaluated
+	TokenError
+)
+
+type Token struct {
+	Value string
+	T     TokenType
+}
+
 // split a string into parts that are in quotes and out of quotes
 func splitQuotes(s string) []string {
 	var result []string
@@ -86,7 +105,7 @@ func scanString(s string) ([]Token, error) {
 	return tokens, nil
 }
 
-// Lex converts a temple expression into tokens
+// convert a temple expression into tokens
 func Lex(tmpl string) ([]Token, error) {
 	var sliced []string
 	for _, slice := range splitQuotes(tmpl) {
