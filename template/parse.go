@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
-	"os"
 )
 
 func extractFileExtension(file string) string {
@@ -16,9 +15,10 @@ func extractFileExtension(file string) string {
 	return ""
 }
 
+// ParseFilePath returns the parent directory, the filename, the extensions and the filename without the extensions
 func ParseFilePath(path string) (string, string, string, string) {
-	currentDir, _ := os.Getwd()
-	fileParent := filepath.Base(currentDir)
+	filePath, _ := filepath.Abs(path)
+	fileParent := filepath.Base(filepath.Dir(filePath))
 	fileBase := filepath.Base(path)
 	fileName, _, _ := strings.Cut(fileBase, ".")
 	fileExtensions := extractFileExtension(fileBase)
@@ -30,6 +30,7 @@ func ParseFilePath(path string) (string, string, string, string) {
 	return fileParent, fileBase, fileName, fileExtensions
 }
 
+// Parse returns a map of file/extension -> template path
 func Parse(path string) (map[string]string, error) {
 	if path == "" {
 		return nil, fmt.Errorf("template.Parse empty path was given")

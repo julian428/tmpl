@@ -4,7 +4,13 @@ import (
 	"strings"
 )
 
-func Render(tmpls []Temple, lookupVar LookupFunc, lookupEnv LookupFunc, content string) (string, error) {
+// Render finds and evaluates all {{...}} expressions in content
+func Render(content string, lookupVar LookupFunc, lookupEnv LookupFunc) (string, error) {
+	tmpls, err := Find(content)
+	if err != nil {
+		return "", err
+	}
+
 	var compiledTemplateContent strings.Builder
 	compiledTemplateContent.Grow(len(content))
 	lastTempleIndex := 0

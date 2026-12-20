@@ -49,6 +49,7 @@ func evaluateTokens(tokens []Token) (string, bool) {
 	return result, succeeded
 }
 
+// Compile compiles a string expression
 func Compile(tmpl string, lookupVar LookupFunc, lookupEnv LookupFunc) (string, error) {
 	if strings.TrimSpace(tmpl) == "" {
 		return tmpl, nil

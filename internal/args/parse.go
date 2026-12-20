@@ -5,11 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
-	"maps"
-	
+
 	"github.com/julian428/tmpl/template"
 )
 
@@ -118,8 +118,8 @@ func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 
 	flags.Usage = func() {
 		flags.SetOutput(stdout)
-		fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
-		fmt.Fprintln(stdout, "Options: ")
+		_, _ = fmt.Fprintf(stdout, "Usage: %s [options] <files>\n\n", flags.Name())
+		_, _ = fmt.Fprintln(stdout, "Options: ")
 		flags.PrintDefaults()
 		flags.SetOutput(stderr)
 	}

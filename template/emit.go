@@ -33,7 +33,7 @@ func strongMatches(fileName string, startFromFront bool) []string {
 	return matches
 }
 
-// choses a suitable template from file based on the outputPath name. Math can be full, strong, weak or none
+// Emit choses a suitable template from file based on the outputPath name. Math can be full, strong, weak or none
 func Emit(outputPath string, templates map[string]string) (string, error) {
 	if outputPath == "" {
 		return "", fmt.Errorf("template.Emit empty output path was given")

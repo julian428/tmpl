@@ -16,7 +16,7 @@ func evaluateToken(token *Token, lookupVar LookupFunc, lookupEnv LookupFunc) err
 
 	switch token.T {
 	case TokenUnknown:
-		return fmt.Errorf("template.evaluateToken unknown token: `%s`.", token.Value)
+		return fmt.Errorf("template.evaluateToken unknown token: `%s`", token.Value)
 	case TokenOperator:
 		return nil
 	case TokenNumber:
@@ -52,7 +52,7 @@ func evaluateToken(token *Token, lookupVar LookupFunc, lookupEnv LookupFunc) err
 	}
 }
 
-// evaluates all tokens
+// Emit evaluates all tokens
 func Emit(tokens []Token, lookupVar LookupFunc, lookupEnv LookupFunc) ([]Token, error) {
 	if lookupEnv == nil {
 		return nil, fmt.Errorf("template.Emit nil lookupEnv pointer was given")

@@ -86,7 +86,7 @@ func scanString(s string) ([]Token, error) {
 	return tokens, nil
 }
 
-// convert a temple expression into tokens
+// Lex converts a temple expression into tokens
 func Lex(tmpl string) ([]Token, error) {
 	var sliced []string
 	for _, slice := range splitQuotes(tmpl) {
