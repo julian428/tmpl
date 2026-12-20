@@ -68,6 +68,19 @@ func TestParseFilePath(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("bare filename resolves parent to working directory name", func(t *testing.T) {
+		wd, err := os.Getwd()
+		if err != nil {
+			t.Fatalf("Getwd: %v", err)
+		}
+		parent, base, name, ext := ParseFilePath("alu.sv")
+		wantParent := filepath.Base(wd)
+		if parent != wantParent || base != "alu.sv" || name != "alu" || ext != ".sv" {
+			t.Errorf("ParseFilePath(alu.sv) = (%q, %q, %q, %q), want (%q, alu.sv, alu, .sv)",
+				parent, base, name, ext, wantParent)
+		}
+	})
 }
 
 func TestParse(t *testing.T) {

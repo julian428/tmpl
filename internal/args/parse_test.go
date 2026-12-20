@@ -97,12 +97,54 @@ func TestParse(t *testing.T) {
 
 	t.Run("help flag prints usage to stdout", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
-		_, err := Parse([]string{"-h"}, &stdout, &stderr)
+		got, err := Parse([]string{"-h"}, &stdout, &stderr)
 		if err != nil {
 			t.Fatalf("Parse(-h) unexpected error: %v", err)
+		}
+		if !got.Help {
+			t.Error("expected Help=true for -h")
 		}
 		if !strings.Contains(stdout.String(), "Usage: tmpl") {
 			t.Errorf("stdout = %q, want usage text", stdout.String())
 		}
 	})
+}
+
+func TestBuildDynamicVars(t *testing.T) {
+	lookup := BuildDynamicVars("rtl/tb/alu.tb.sv", Args{
+		Vars: map[string]string{
+			"city":   "łódź",
+			"_under": "val",
+			"empty":  "",
+			"PARAM":  "32",
+		},
+	})
+
+	tests := []struct {
+		name    string
+		key     string
+		wantVal string
+		wantOK  bool
+	}{
+		{name: "built-in parent", key: "parent", wantVal: "tb", wantOK: true},
+		{name: "built-in fullname", key: "fullname", wantVal: "alu.tb.sv", wantOK: true},
+		{name: "built-in filename", key: "filename", wantVal: "alu", wantOK: true},
+		{name: "uppercase filename", key: "FILENAME", wantVal: "ALU", wantOK: true},
+		{name: "capitalized filename", key: "Filename", wantVal: "Alu", wantOK: true},
+		{name: "unicode capitalized value", key: "City", wantVal: "Łódź", wantOK: true},
+		{name: "unicode uppercase value", key: "CITY", wantVal: "ŁÓDŹ", wantOK: true},
+		{name: "non-letter prefix does not falsely capitalize", key: "_Under", wantVal: "", wantOK: false},
+		{name: "empty value does not panic on capitalization", key: "Empty", wantVal: "", wantOK: true},
+		{name: "exact custom uppercase var", key: "PARAM", wantVal: "32", wantOK: true},
+		{name: "unknown var", key: "unknown", wantVal: "", wantOK: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotVal, gotOK := lookup(tc.key)
+			if gotOK != tc.wantOK || gotVal != tc.wantVal {
+				t.Errorf("lookup(%q) = (%q, %v), want (%q, %v)", tc.key, gotVal, gotOK, tc.wantVal, tc.wantOK)
+			}
+		})
+	}
 }
