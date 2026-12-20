@@ -93,6 +93,8 @@ Usage: tmpl [options] <files>
 Options:
   -D value
         Defines custom variable: -D var=value
+  -c string
+        Config file path
   -d string
         Templates directory
   -e    Compile a file and output the result to stdout
@@ -157,7 +159,6 @@ tmpl -e draft.sv
 ```json
 {
   "templates_dir": "~/Templates",
-  "always_force": false,
   "variables": {
     "author": "Julian",
     "license": "MIT"
@@ -168,7 +169,6 @@ tmpl -e draft.sv
 | Field | Type | Description |
 | :--- | :--- | :--- |
 | `templates_dir` | `string` | Default directory to search for templates (supports `~` expansion) |
-| `always_force` | `bool` | Overwrite existing files by default (equivalent to always passing `-f`) |
 | `variables` | `map[string]string` | Default variables available in all templates (overridden by CLI `-D`) |
 
 Unknown fields in `tmpl.json` are rejected so typos fail fast.

@@ -2,6 +2,7 @@ package args
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,19 +67,50 @@ func TestParse(t *testing.T) {
 		}
 	})
 
-	t.Run("falls back to HOME/Templates when -d and TMPL_DIR are empty", func(t *testing.T) {
+	t.Run("falls back to HOME/Templates when -d, TMPL_DIR, and config templates_dir are empty", func(t *testing.T) {
 		fakeHome := t.TempDir()
+		emptyCfg := filepath.Join(fakeHome, "empty.json")
+		if err := os.WriteFile(emptyCfg, []byte(`{}`), 0644); err != nil {
+			t.Fatalf("write empty config: %v", err)
+		}
 		t.Setenv("TMPL_DIR", "")
 		t.Setenv("HOME", fakeHome)
 		var stdout, stderr bytes.Buffer
 
-		got, err := Parse([]string{"alu.sv"}, &stdout, &stderr)
+		got, err := Parse([]string{"-c", emptyCfg, "alu.sv"}, &stdout, &stderr)
 		if err != nil {
 			t.Fatalf("Parse() unexpected error: %v", err)
 		}
 		want := filepath.Join(fakeHome, "Templates")
 		if got.InputPath != want {
 			t.Errorf("InputPath = %q, want %q", got.InputPath, want)
+		}
+	})
+
+	t.Run("loads templates_dir and variables from -c config and lets CLI flags override", func(t *testing.T) {
+		dir := t.TempDir()
+		cfgPath := filepath.Join(dir, "tmpl.json")
+		if err := os.WriteFile(cfgPath, []byte(`{
+			"templates_dir": "/from/config",
+			"variables": {"author": "FromConfig", "license": "MIT"}
+		}`), 0644); err != nil {
+			t.Fatalf("write config: %v", err)
+		}
+		t.Setenv("TMPL_DIR", "")
+		var stdout, stderr bytes.Buffer
+
+		got, err := Parse([]string{"-c", cfgPath, "-D", "author=FromCLI", "alu.sv"}, &stdout, &stderr)
+		if err != nil {
+			t.Fatalf("Parse() unexpected error: %v", err)
+		}
+		if got.InputPath != "/from/config" {
+			t.Errorf("InputPath = %q, want %q", got.InputPath, "/from/config")
+		}
+		if got.Vars["author"] != "FromCLI" {
+			t.Errorf("author = %q, want %q (-D should override config)", got.Vars["author"], "FromCLI")
+		}
+		if got.Vars["license"] != "MIT" {
+			t.Errorf("license = %q, want %q", got.Vars["license"], "MIT")
 		}
 	})
 

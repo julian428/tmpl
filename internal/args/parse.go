@@ -57,7 +57,7 @@ func evaluateInputPath(runtimePath string, configPath string) string {
 	if environmentPath := os.Getenv(environmentPathVariable); environmentPath != "" {
 		return environmentPath
 	}
-	
+
 	if configPath != "" {
 		return configPath
 	}
@@ -153,7 +153,7 @@ func Parse(args []string, stdout, stderr io.Writer) (Args, error) {
 			return Args{Help: false}, err
 		}
 		cfg = newCfg
-	} 
+	}
 
 	if cfg.Variables != nil {
 		maps.Copy(cfg.Variables, runtimeVars)

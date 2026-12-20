@@ -2,13 +2,12 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"os"
 	"path/filepath"
 	"strings"
-	"errors"
-	"maps"
-	"io"
-	"os"
-
 	"fmt"
 )
 
@@ -17,9 +16,8 @@ const (
 )
 
 type Config struct {
-	TemplatesDir string            `json:"templates_dir,omitempty"`
-	//AlwaysForce  bool              `json:"always_force"`
-	Variables    map[string]string `json:"variables,omitempty"`
+	TemplatesDir string `json:"templates_dir,omitempty"`
+	Variables map[string]string `json:"variables,omitempty"`
 }
 
 func expandHome(path string) (string, error) {
@@ -39,19 +37,21 @@ func expandHome(path string) (string, error) {
 }
 
 func resolvePaths() ([]string, error) {
-	paths := make([]string, 0, 3)
+	paths := []string{"/etc/tmpl/tmpl.json"}
 
-	if val, ok := os.LookupEnv(configEnv); ok {
-		paths = append(paths, val)
-	}
-	
+
 	userConfigDir, err := os.UserConfigDir()
 	if err != nil {
 		return nil, err
 	}
 	userConfigPath := filepath.Join(userConfigDir, "tmpl", "tmpl.json")
-	
-	return append(paths, userConfigPath, "/etc/tmpl/tmpl.json"), nil
+	paths = append(paths, userConfigPath)
+
+	if val, ok := os.LookupEnv(configEnv); ok {
+		paths = append(paths, val)
+	}
+
+	return paths, nil
 }
 
 func Read(file io.Reader) (Config, error) {
@@ -82,7 +82,7 @@ func LoadFromFile(path string) (Config, error) {
 		}
 		return Config{}, fmt.Errorf("config.LoadFromFile %s: %w", path, err)
 	}
-	
+
 	cfg, err := Read(file)
 	if err != nil {
 		_ = file.Close()
@@ -95,12 +95,17 @@ func LoadFromFile(path string) (Config, error) {
 func LoadFromFiles(paths []string) (Config, error) {
 	var errs []error
 	mainCfg := Config{Variables: make(map[string]string)}
-	
+
 	for _, path := range paths {
 		cfg, err := LoadFromFile(path)
-		errs = append(errs, err)
-		
-		mainCfg.TemplatesDir = cfg.TemplatesDir
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+
+		if cfg.TemplatesDir != "" {
+			mainCfg.TemplatesDir = cfg.TemplatesDir
+		}
 		maps.Copy(mainCfg.Variables, cfg.Variables)
 	}
 
