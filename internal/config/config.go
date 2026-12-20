@@ -46,7 +46,7 @@ func resolvePaths() ([]string, error) {
 	userConfigPath := filepath.Join(userConfigDir, "tmpl", "tmpl.json")
 	paths = append(paths, userConfigPath)
 
-	if val, ok := os.LookupEnv(configEnv); ok {
+	if val, ok := os.LookupEnv(configEnv); ok && val != "" {
 		paths = append(paths, val)
 	}
 
@@ -76,10 +76,7 @@ func Read(file io.Reader) (Config, error) {
 func LoadFromFile(path string) (Config, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return Config{}, nil
-		}
-		return Config{}, fmt.Errorf("config.LoadFromFile %s: %w", path, err)
+		return Config{}, err
 	}
 
 	cfg, err := Read(file)
@@ -98,6 +95,9 @@ func LoadFromFiles(paths []string) (Config, error) {
 	for _, path := range paths {
 		cfg, err := LoadFromFile(path)
 		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			errs = append(errs, err)
 			continue
 		}

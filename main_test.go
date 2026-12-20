@@ -133,6 +133,10 @@ func TestRun(t *testing.T) {
 	t.Run("creates templated files and empty fallback file", func(t *testing.T) {
 		templDir := setupTemplatesDir(t)
 		outDir := t.TempDir()
+		emptyCfg := filepath.Join(outDir, "empty.json")
+		if err := os.WriteFile(emptyCfg, []byte(`{}`), 0644); err != nil {
+			t.Fatalf("write empty config: %v", err)
+		}
 		t.Setenv("TMPL_TEST_USER", "julian")
 
 		svFile := filepath.Join(outDir, "alu.sv")
@@ -140,7 +144,7 @@ func TestRun(t *testing.T) {
 		emptyFile := filepath.Join(outDir, "notes.txt")
 
 		var stdout, stderr bytes.Buffer
-		err := run([]string{"-d", templDir, "-D", "PARAM=16", svFile, tbFile, emptyFile}, &stdout, &stderr)
+		err := run([]string{"-c", emptyCfg, "-d", templDir, "-D", "PARAM=16", svFile, tbFile, emptyFile}, &stdout, &stderr)
 		if err != nil {
 			t.Fatalf("run() unexpected error: %v", err)
 		}

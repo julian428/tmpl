@@ -17,6 +17,11 @@
       forAllSystems = nixpkgs.lib.genAttrs systems;
     in
     {
+      nixosModules = {
+        tmpl = import ./nix/module.nix self;
+        default = self.nixosModules.tmpl;
+      };
+
       packages = forAllSystems (
         system:
         let
@@ -25,7 +30,7 @@
         {
           tmpl = pkgs.buildGoModule (finalAttrs: {
             pname = "tmpl";
-            version = "0.2.2";
+            version = "0.3.0";
             src = ./.;
             vendorHash = null;
 
