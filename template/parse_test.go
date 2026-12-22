@@ -17,70 +17,90 @@ func writeTestFile(t *testing.T, path, content string) {
 }
 
 func TestParseFilePath(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Getwd: %v", err)
+	}
+	wdBase := filepath.Base(wd)
+	wdParent := filepath.Base(filepath.Dir(wd))
+
 	tests := []struct {
-		name       string
-		path       string
-		wantParent string
-		wantBase   string
-		wantName   string
-		wantExt    string
+		name            string
+		path            string
+		wantGrandParent string
+		wantParent      string
+		wantBase        string
+		wantName        string
+		wantExt         string
 	}{
 		{
-			name:       "nested compound extension",
-			path:       "rtl/tb/alu.tb.sv",
-			wantParent: "tb",
-			wantBase:   "alu.tb.sv",
-			wantName:   "alu",
-			wantExt:    ".tb.sv",
+			name:            "nested compound extension",
+			path:            "rtl/tb/alu.tb.sv",
+			wantGrandParent: "rtl",
+			wantParent:      "tb",
+			wantBase:        "alu.tb.sv",
+			wantName:        "alu",
+			wantExt:         ".tb.sv",
 		},
 		{
-			name:       "dot in parent directory",
-			path:       "v1.0/rtl/alu.sv",
-			wantParent: "rtl",
-			wantBase:   "alu.sv",
-			wantName:   "alu",
-			wantExt:    ".sv",
+			name:            "dot in grandparent directory",
+			path:            "v1.0/rtl/alu.sv",
+			wantGrandParent: "v1.0",
+			wantParent:      "rtl",
+			wantBase:        "alu.sv",
+			wantName:        "alu",
+			wantExt:         ".sv",
 		},
 		{
-			name:       "no extension",
-			path:       "build/Makefile",
-			wantParent: "build",
-			wantBase:   "Makefile",
-			wantName:   "Makefile",
-			wantExt:    "",
+			name:            "single-level relative path resolves grandparent from cwd",
+			path:            "build/Makefile",
+			wantGrandParent: wdBase,
+			wantParent:      "build",
+			wantBase:        "Makefile",
+			wantName:        "Makefile",
+			wantExt:         "",
 		},
 		{
-			name:       "dotfile",
-			path:       "/tmp/.env",
-			wantParent: "tmp",
-			wantBase:   ".env",
-			wantName:   ".env",
-			wantExt:    ".env",
+			name:            "dotfile under root subdirectory",
+			path:            "/tmp/.env",
+			wantGrandParent: "/",
+			wantParent:      "tmp",
+			wantBase:        ".env",
+			wantName:        ".env",
+			wantExt:         ".env",
+		},
+		{
+			name:            "bare filename resolves parent and grandparent from cwd",
+			path:            "alu.sv",
+			wantGrandParent: wdParent,
+			wantParent:      wdBase,
+			wantBase:        "alu.sv",
+			wantName:        "alu",
+			wantExt:         ".sv",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			parent, base, name, ext := ParseFilePath(tc.path)
-			if parent != tc.wantParent || base != tc.wantBase || name != tc.wantName || ext != tc.wantExt {
-				t.Errorf("ParseFilePath(%q) = (%q, %q, %q, %q), want (%q, %q, %q, %q)",
-					tc.path, parent, base, name, ext, tc.wantParent, tc.wantBase, tc.wantName, tc.wantExt)
+			info, err := ParseFilePath(tc.path)
+			if err != nil {
+				t.Fatalf("ParseFilePath(%q) unexpected error: %v", tc.path, err)
+			}
+			wantAbs, err := filepath.Abs(tc.path)
+			if err != nil {
+				t.Fatalf("Abs(%q): %v", tc.path, err)
+			}
+			if info.AbsPath != wantAbs ||
+				info.GrandParent != tc.wantGrandParent ||
+				info.Parent != tc.wantParent ||
+				info.Base != tc.wantBase ||
+				info.Name != tc.wantName ||
+				info.Extension != tc.wantExt {
+				t.Errorf("ParseFilePath(%q) = %+v, want {AbsPath:%q GrandParent:%q Parent:%q Base:%q Name:%q Extension:%q}",
+					tc.path, info, wantAbs, tc.wantGrandParent, tc.wantParent, tc.wantBase, tc.wantName, tc.wantExt)
 			}
 		})
 	}
-
-	t.Run("bare filename resolves parent to working directory name", func(t *testing.T) {
-		wd, err := os.Getwd()
-		if err != nil {
-			t.Fatalf("Getwd: %v", err)
-		}
-		parent, base, name, ext := ParseFilePath("alu.sv")
-		wantParent := filepath.Base(wd)
-		if parent != wantParent || base != "alu.sv" || name != "alu" || ext != ".sv" {
-			t.Errorf("ParseFilePath(alu.sv) = (%q, %q, %q, %q), want (%q, alu.sv, alu, .sv)",
-				parent, base, name, ext, wantParent)
-		}
-	})
 }
 
 func TestParse(t *testing.T) {

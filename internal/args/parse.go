@@ -70,11 +70,17 @@ func evaluateInputPath(runtimePath string, configPath string) string {
 }
 
 func BuildDynamicVars(filePath string, a Args) func(string) (string, bool) {
-	outputParent, outputFullName, outputName, _ := template.ParseFilePath(filePath)
+	fileInfo, err := template.ParseFilePath(filePath)
+	if err != nil {
+		return func(v string) (string, bool) {
+			return "", false
+		}
+	}
 	dynamicVars := map[string]string{
-		"parent":   outputParent,
-		"fullname": outputFullName,
-		"filename": outputName,
+		"grandparent": fileInfo.GrandParent,
+		"parent":      fileInfo.Parent,
+		"fullname":    fileInfo.Base,
+		"filename":    fileInfo.Name,
 	}
 
 	maps.Copy(dynamicVars, a.Vars)

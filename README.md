@@ -214,6 +214,7 @@ Expressions are enclosed in `{{ ... }}`. If an expression cannot be resolved, th
 | `filename` | Basename before the first dot (or full basename for dotfiles / files without dots) | `alu` |
 | `fullname` | Basename including extensions | `alu.tb.sv` |
 | `parent` | Name of the parent directory | `tb` |
+| `grandparent` | Name of the parent's parent directory | `rtl` |
 | `<custom>` | Any variable passed via `-D key=value` (takes precedence over built-ins) | `-D PARAM=16` → `16` |
 
 ### Automatic Case Variants

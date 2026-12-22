@@ -77,6 +77,9 @@ func TestBuildDynamicVars(t *testing.T) {
 
 	lookup := args.BuildDynamicVars("rtl/tb/alu.tb.sv", a)
 
+	if val, ok := lookup("grandparent"); !ok || val != "rtl" {
+		t.Errorf("grandparent = (%q, %v), want (%q, true)", val, ok, "rtl")
+	}
 	if val, ok := lookup("parent"); !ok || val != "tb" {
 		t.Errorf("parent = (%q, %v), want (%q, true)", val, ok, "tb")
 	}

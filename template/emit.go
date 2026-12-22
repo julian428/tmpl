@@ -42,34 +42,37 @@ func Emit(outputPath string, templates map[string]string) (string, error) {
 		return "", fmt.Errorf("template.Emit no templates were given")
 	}
 
-	_, outputPathBase, outputPathName, outputPathExtension := ParseFilePath(outputPath)
+	fileInfo, err := ParseFilePath(outputPath)
+	if err != nil {
+		return "", err
+	}
 
 	// check full match
-	if out, ok := templates[outputPathBase]; ok {
+	if out, ok := templates[fileInfo.Base]; ok {
 		return out, nil
 	}
 
 	// check strong match
-	frontMatches := strongMatches(outputPathName, true)
+	frontMatches := strongMatches(fileInfo.Name, true)
 	for _, match := range frontMatches {
-		if out, ok := templates[match+outputPathExtension]; ok {
+		if out, ok := templates[match+fileInfo.Extension]; ok {
 			return out, nil
 		}
 	}
 
-	rearMatches := strongMatches(outputPathName, false)
+	rearMatches := strongMatches(fileInfo.Name, false)
 	for _, match := range rearMatches {
-		if out, ok := templates[match+outputPathExtension]; ok {
+		if out, ok := templates[match+fileInfo.Extension]; ok {
 			return out, nil
 		}
 	}
 
 	// check weak match
-	if outputPathExtension == "" {
+	if fileInfo.Extension == "" {
 		return "", nil
 	}
 
-	if out, ok := templates[outputPathExtension]; ok {
+	if out, ok := templates[fileInfo.Extension]; ok {
 		return out, nil
 	}
 
