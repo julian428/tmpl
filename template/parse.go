@@ -7,27 +7,46 @@ import (
 	"strings"
 )
 
-func extractFileExtension(file string) string {
-	if idx := strings.IndexByte(file, '.'); idx != -1 {
-		return file[idx:]
-	}
+// FileInfo holds file information: absolute path, Parent directory, Grand parent directory, base name, name and the extension
+type FileInfo struct {
+	AbsPath     string // The absolute file path
+	Parent      string // The parent directory
+	GrandParent string // the parent of the parent directory
 
-	return ""
+	Base      string // the path base so for /etc/nixos/flake.nix -> flake.nix
+	Name      string // flake.nix -> flake
+	Extension string // flake.nix -> .nix; module.tb.sv -> .tb.sv
 }
 
-// ParseFilePath returns the parent directory, the filename, the extensions and the filename without the extensions
-func ParseFilePath(path string) (string, string, string, string) {
-	filePath, _ := filepath.Abs(path)
-	fileParent := filepath.Base(filepath.Dir(filePath))
+// ParseFilePath returns the FileInfo structure
+func ParseFilePath(path string) (FileInfo, error) {
+	filePath, err := filepath.Abs(path)
+	if err != nil {
+		return FileInfo{}, err
+	}
+
+	parentDir := filepath.Dir(filePath)
+	dirParent := filepath.Base(filepath.Dir(parentDir))
+	fileParent := filepath.Base(parentDir)
 	fileBase := filepath.Base(path)
-	fileName, _, _ := strings.Cut(fileBase, ".")
-	fileExtensions := extractFileExtension(fileBase)
+	fileName, fileExtension, _ := strings.Cut(fileBase, ".")
 
 	if fileName == "" {
 		fileName = fileBase
 	}
 
-	return fileParent, fileBase, fileName, fileExtensions
+	if fileExtension != "" {
+		fileExtension = "." + fileExtension
+	}
+
+	return FileInfo{
+		AbsPath:     filePath,
+		Parent:      fileParent,
+		GrandParent: dirParent,
+		Base:        fileBase,
+		Name:        fileName,
+		Extension:   fileExtension,
+	}, nil
 }
 
 // Parse returns a map of file/extension -> template path
@@ -49,8 +68,11 @@ func Parse(path string) (map[string]string, error) {
 			return nil
 		}
 
-		_, fileBase, _, _ := ParseFilePath(filePath)
-		files[fileBase] = filePath
+		fileInfo, err := ParseFilePath(filePath)
+		if err != nil {
+			return err
+		}
+		files[fileInfo.Base] = fileInfo.AbsPath
 
 		return nil
 	}

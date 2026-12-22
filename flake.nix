@@ -30,7 +30,7 @@
         {
           tmpl = pkgs.buildGoModule (finalAttrs: {
             pname = "tmpl";
-            version = "0.3.0";
+            version = "0.3.1";
             src = ./.;
             vendorHash = null;
 

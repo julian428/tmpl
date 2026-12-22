@@ -161,6 +161,9 @@ func TestBuildDynamicVars(t *testing.T) {
 		wantVal string
 		wantOK  bool
 	}{
+		{name: "built-in grandparent", key: "grandparent", wantVal: "rtl", wantOK: true},
+		{name: "capitalized grandparent", key: "Grandparent", wantVal: "Rtl", wantOK: true},
+		{name: "uppercase grandparent", key: "GRANDPARENT", wantVal: "RTL", wantOK: true},
 		{name: "built-in parent", key: "parent", wantVal: "tb", wantOK: true},
 		{name: "built-in fullname", key: "fullname", wantVal: "alu.tb.sv", wantOK: true},
 		{name: "built-in filename", key: "filename", wantVal: "alu", wantOK: true},
